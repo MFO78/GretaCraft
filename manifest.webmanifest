@@ -1,0 +1,27 @@
+{
+  "id": "/GretaCraft/",
+  "name": "GretaCraft: Twilight 3D Voxel Sandbox",
+  "short_name": "GretaCraft",
+  "description": "Explore a luminous twilight voxel world, build cottages, and tame Monster Puppies.",
+  "start_url": "/GretaCraft/",
+  "scope": "/GretaCraft/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#2b254a",
+  "theme_color": "#2b254a",
+  "categories": ["games", "entertainment"],
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "192x192 512x512 any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable.svg",
+      "sizes": "192x192 512x512 any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}

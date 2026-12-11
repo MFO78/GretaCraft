@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2b254a"/>
+      <stop offset="100%" stop-color="#17122c"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="96" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="196" fill="#43366b" fill-opacity="0.65" stroke="#a78bfa" stroke-width="8"/>
+  <circle cx="136" cy="148" r="8" fill="#f5f3ff"/>
+  <circle cx="378" cy="136" r="7" fill="#f5f3ff"/>
+  <circle cx="390" cy="218" r="5" fill="#f5f3ff"/>
+  <circle cx="122" cy="242" r="5" fill="#f5f3ff"/>
+  <circle cx="326" cy="170" r="56" fill="#fbbf24"/>
+  <circle cx="352" cy="160" r="52" fill="#372d5c"/>
+  <polygon points="256,184 358,244 256,304 154,244" fill="#34d399" stroke="#f5f3ff" stroke-width="5" stroke-linejoin="round"/>
+  <polygon points="154,244 256,304 256,414 154,354" fill="#6d28d9" stroke="#f5f3ff" stroke-width="5" stroke-linejoin="round"/>
+  <polygon points="358,244 256,304 256,414 358,354" fill="#4c1d95" stroke="#f5f3ff" stroke-width="5" stroke-linejoin="round"/>
+</svg>
