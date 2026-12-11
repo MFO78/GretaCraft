@@ -2,10 +2,20 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>GretaCraft — Moody Twilight 3D Voxel Sandbox</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#2b254a">
+  <meta name="description" content="Explore a luminous twilight 3D voxel sandbox, build cottages, and tame Monster Puppies.">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="GretaCraft">
+  <title>GretaCraft - Moody Twilight 3D Voxel Sandbox</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
   <!-- Three.js r128 via cdnjs -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" crossorigin="anonymous"></script>
+  <script defer src="./pwa-install.js"></script>
   <style>
     :root {
       --bg-sky: #2b254a;
@@ -32,6 +42,7 @@
       margin: 0;
       padding: 0;
       width: 100%;
+      height: 100vh;
       height: 100dvh;
       overflow: hidden;
       background: linear-gradient(180deg, #2b254a 0%, #43366b 100%);
@@ -44,6 +55,7 @@
     main#gameViewport {
       position: relative;
       width: 100%;
+      height: 100vh;
       height: 100dvh;
       overflow: hidden;
     }
@@ -149,6 +161,7 @@
     .hud-pill {
       background: var(--panel-bg);
       border: 1px solid var(--panel-border);
+      -webkit-backdrop-filter: blur(8px);
       backdrop-filter: blur(8px);
       border-radius: var(--radius);
       padding: 6px 10px;
@@ -186,6 +199,20 @@
     }
     .hud-btn:active { transform: scale(0.95); }
     .hud-btn.active { border-color: var(--accent-cyan); color: var(--accent-cyan); }
+    .hud-btn.god-active {
+      border-color: var(--accent-gold);
+      color: var(--accent-gold);
+      box-shadow: 0 0 12px rgba(251, 191, 36, 0.45);
+    }
+    .hud-btn:focus-visible,
+    .seg-btn:focus-visible,
+    .biome-card:focus-visible,
+    .hotbar-slot:focus-visible,
+    .primary-btn:focus-visible,
+    .secondary-btn:focus-visible {
+      outline: 2px solid var(--accent-cyan);
+      outline-offset: 2px;
+    }
     .hud-btn kbd {
       font-family: monospace;
       font-size: 0.7rem;
@@ -226,6 +253,7 @@
       z-index: 20;
       background: var(--panel-bg);
       border: 1px solid var(--panel-border);
+      -webkit-backdrop-filter: blur(10px);
       backdrop-filter: blur(10px);
       border-radius: 14px;
       padding: 5px;
@@ -375,6 +403,7 @@
     }
     dialog.twilight-modal::backdrop {
       background: rgba(15, 11, 30, 0.72);
+      -webkit-backdrop-filter: blur(6px);
       backdrop-filter: blur(6px);
     }
 
@@ -391,6 +420,7 @@
       font-weight: 900;
       letter-spacing: 0.03em;
       background: linear-gradient(90deg, #e0e7ff, #c084fc, #fbbf24);
+      background-clip: text;
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
       text-align: center;
@@ -568,13 +598,16 @@
       <button type="button" class="hud-btn" id="btnTame" title="Tame Monster Puppy (T)" aria-label="Tame Monster Puppy">
         ✨ Tame <kbd>T</kbd>
       </button>
-      <button type="button" class="hud-btn" id="btnFly" title="Toggle Flight (V)" aria-label="Toggle Flight Mode">
+      <button type="button" class="hud-btn" id="btnGodMode" title="Toggle God Mode (G)" aria-label="Toggle God Mode" aria-pressed="false">
+        🛡️ God <kbd>G</kbd>
+      </button>
+      <button type="button" class="hud-btn" id="btnFly" title="Toggle Flight (V)" aria-label="Toggle Flight Mode" aria-pressed="false">
         🦇 Fly
       </button>
-      <button type="button" class="hud-btn" id="btnTouch" title="Toggle Mobile Touch Controls" aria-label="Toggle Touch Controls">
+      <button type="button" class="hud-btn" id="btnTouch" title="Toggle Mobile Touch Controls" aria-label="Toggle Touch Controls" aria-pressed="false">
         📱
       </button>
-      <button type="button" class="hud-btn" id="btnMute" title="Toggle Sound" aria-label="Toggle Sound">
+      <button type="button" class="hud-btn" id="btnMute" title="Toggle Sound" aria-label="Toggle Sound" aria-pressed="false">
         🔊
       </button>
       <button type="button" class="hud-btn" id="btnPause" title="Pause & Settings (Esc or P)" aria-label="Open Pause and Settings">
@@ -591,7 +624,7 @@
 
   <!-- Mobile / Tablet Touch Controls -->
   <section id="mobileControls" aria-label="Mobile touch controls">
-    <div id="joyBase" aria-label="Movement joystick">
+    <div id="joyBase" role="application" aria-label="Movement joystick">
       <div id="joyKnob"></div>
     </div>
     <div id="mobileActionPad">
@@ -640,19 +673,28 @@
         </div>
       </div>
 
+      <!-- God Mode Control -->
+      <div class="setting-box">
+        <span class="setting-label">God Mode</span>
+        <div class="seg-group" role="group" aria-label="Select God Mode">
+          <button type="button" class="seg-btn god-opt active" data-god="false" aria-pressed="true">❤️ Mortal</button>
+          <button type="button" class="seg-btn god-opt" data-god="true" aria-pressed="false">🛡️ Invincible</button>
+        </div>
+      </div>
+
       <!-- 3 Selectable Biomes -->
       <div class="biome-grid" role="radiogroup" aria-label="Choose biome">
-        <button type="button" class="biome-card selected" data-biome="twilight_valley">
+        <button type="button" class="biome-card selected" role="radio" aria-checked="true" data-biome="twilight_valley">
           <span class="b-ico">🏡</span>
           <span class="b-name">Twilight Valley</span>
           <span class="b-desc">Rolling hills, trees &amp; furnished cottage</span>
         </button>
-        <button type="button" class="biome-card" data-biome="moonlit_isles">
+        <button type="button" class="biome-card" role="radio" aria-checked="false" data-biome="moonlit_isles">
           <span class="b-ico">🏝️</span>
           <span class="b-name">Moonlit Isles</span>
           <span class="b-desc">Glowing archipelago &amp; moonlit waters</span>
         </button>
-        <button type="button" class="biome-card" data-biome="builders_flat">
+        <button type="button" class="biome-card" role="radio" aria-checked="false" data-biome="builders_flat">
           <span class="b-ico">🏰</span>
           <span class="b-name">Builder's Flat</span>
           <span class="b-desc">Flat world with furnished gothic house</span>
@@ -666,10 +708,11 @@
         <li><kbd>R-Click</kbd> Place Block / Furniture</li>
         <li><kbd>E</kbd> Eat Meat (+1 ❤️)</li>
         <li><kbd>T</kbd> Tame Puppy (Ally 🐺)</li>
+        <li><kbd>G</kbd> Toggle God Mode (🛡️)</li>
       </ul>
 
       <button type="button" class="primary-btn" id="btnStartNew">✨ PLAY GRETACRAFT</button>
-      <button type="button" class="secondary-btn" id="btnLoadSave" style="display:none;">💾 CONTINUE SAVED WORLD</button>
+      <button type="button" class="secondary-btn" id="btnLoadSave" hidden>💾 CONTINUE SAVED WORLD</button>
     </div>
   </dialog>
 
@@ -692,6 +735,14 @@
             <button type="button" class="seg-btn light-opt active" data-light="twilight">🌙 Twilight</button>
             <button type="button" class="seg-btn light-opt" data-light="bright">🌕 Bright Moon</button>
           </div>
+        </div>
+      </div>
+
+      <div class="setting-box">
+        <span class="setting-label">God Mode</span>
+        <div class="seg-group" role="group" aria-label="Change God Mode">
+          <button type="button" class="seg-btn god-opt active" data-god="false" aria-pressed="true">❤️ Mortal</button>
+          <button type="button" class="seg-btn god-opt" data-god="true" aria-pressed="false">🛡️ Invincible</button>
         </div>
       </div>
 
@@ -786,45 +837,45 @@
           this.ctx.resume().catch(() => {});
         }
       },
-      tone(freq, type, dur, vol = 0.12, slideTo = null) {
+      tone(freq, type, dur, vol = 0.12, slideTo = null, delay = 0) {
         if (this.muted) return;
         this.init();
         if (!this.ctx) return;
         try {
-          const now = this.ctx.currentTime;
+          const start = this.ctx.currentTime + delay;
           const osc = this.ctx.createOscillator();
           const gain = this.ctx.createGain();
           osc.type = type;
-          osc.frequency.setValueAtTime(freq, now);
-          if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(25, slideTo), now + dur);
-          gain.gain.setValueAtTime(vol, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+          osc.frequency.setValueAtTime(freq, start);
+          if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(25, slideTo), start + dur);
+          gain.gain.setValueAtTime(vol, start);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + dur);
           osc.connect(gain);
           gain.connect(this.ctx.destination);
-          osc.start(now);
-          osc.stop(now + dur);
+          osc.start(start);
+          osc.stop(start + dur);
         } catch (e) {}
       },
       mine() { this.tone(185, 'triangle', 0.1, 0.12, 85); },
       place() { this.tone(240, 'triangle', 0.08, 0.13, 165); },
       hurt() {
-        this.tone(150, 'sawtooth', 0.18, 0.15, 62);
-        setTimeout(() => this.tone(110, 'square', 0.14, 0.11, 50), 55);
+        this.tone(150, 'sawtooth', 0.18, 0.15, 62, 0);
+        this.tone(110, 'square', 0.14, 0.11, 50, 0.055);
       },
       hitPuppy() { this.tone(310, 'triangle', 0.11, 0.14, 150); },
       defeatPuppy() {
-        this.tone(260, 'triangle', 0.18, 0.14, 110);
-        setTimeout(() => this.tone(420, 'sine', 0.18, 0.12, 580), 90);
+        this.tone(260, 'triangle', 0.18, 0.14, 110, 0);
+        this.tone(420, 'sine', 0.18, 0.12, 580, 0.09);
       },
       eat() {
-        this.tone(230, 'triangle', 0.07, 0.12, 160);
-        setTimeout(() => this.tone(300, 'triangle', 0.07, 0.12, 220), 75);
-        setTimeout(() => this.tone(540, 'sine', 0.2, 0.13, 760), 150);
+        this.tone(230, 'triangle', 0.07, 0.12, 160, 0);
+        this.tone(300, 'triangle', 0.07, 0.12, 220, 0.075);
+        this.tone(540, 'sine', 0.2, 0.13, 760, 0.15);
       },
       tame() {
-        this.tone(440, 'sine', 0.15, 0.13, 554);
-        setTimeout(() => this.tone(554, 'sine', 0.15, 0.13, 659), 100);
-        setTimeout(() => this.tone(659, 'triangle', 0.26, 0.15, 880), 200);
+        this.tone(440, 'sine', 0.15, 0.13, 554, 0);
+        this.tone(554, 'sine', 0.15, 0.13, 659, 0.1);
+        this.tone(659, 'triangle', 0.26, 0.15, 880, 0.2);
       }
     };
 
@@ -972,6 +1023,7 @@
       pitch: 0,
       onGround: false,
       flying: false,
+      godMode: false,
       lives: MAX_LIVES,
       meat: 2,
       invulnTimer: 0,
@@ -1278,10 +1330,21 @@
       return true;
     }
 
+    function disposeObject3D(root) {
+      root.traverse(obj => {
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) {
+          if (Array.isArray(obj.material)) obj.material.forEach(m => m.dispose());
+          else obj.material.dispose();
+        }
+      });
+    }
+
     function removeFurniture(x, y, z) {
       const key = `${x},${y},${z}`;
       const entry = furnitureMap.get(key);
       if (!entry) return false;
+      disposeObject3D(entry.mesh);
       scene.remove(entry.mesh);
       if (entry.light) flickeringLights = flickeringLights.filter(f => f.light !== entry.light);
       furnitureMap.delete(key);
@@ -1528,8 +1591,24 @@
     // =========================================================================
     // 9. PLAYER SURVIVAL (5 LIVES, 1.8s INVULNERABILITY, EAT MEAT)
     // =========================================================================
+    function setGodMode(enabled, announce = true) {
+      player.godMode = Boolean(enabled);
+      if (player.godMode) {
+        player.lives = MAX_LIVES;
+      }
+      document.querySelectorAll('.god-opt').forEach(btn => {
+        const isMatch = (btn.dataset.god === 'true') === player.godMode;
+        btn.classList.toggle('active', isMatch);
+        btn.setAttribute('aria-pressed', String(isMatch));
+      });
+      updateHUD();
+      if (announce) {
+        showStatus(player.godMode ? '🛡️ God Mode ON: You cannot die!' : '❤️ God Mode OFF: Mortal mode');
+      }
+    }
+
     function hurtPlayer(sourcePos) {
-      if (player.invulnTimer > 0 || !gameActive) return;
+      if (player.godMode || player.invulnTimer > 0 || !gameActive) return;
       player.lives = Math.max(0, player.lives - 1);
       player.invulnTimer = 1.8; // Generous 1.8s invulnerability frames
 
@@ -1575,6 +1654,11 @@
     }
 
     function triggerGameOver() {
+      if (player.godMode) {
+        player.lives = MAX_LIVES;
+        updateHUD();
+        return;
+      }
       gameActive = false;
       if (document.pointerLockElement) document.exitPointerLock();
       document.getElementById('gameOverDialog').showModal();
@@ -1869,7 +1953,7 @@
           player: {
             x: player.pos.x, y: player.pos.y, z: player.pos.z,
             yaw: player.yaw, pitch: player.pitch,
-            lives: player.lives, meat: player.meat
+            lives: player.lives, meat: player.meat, godMode: player.godMode
           },
           allies: monsters.filter(m => m.isAlly).map(m => ({ x: m.pos.x, y: m.pos.y, z: m.pos.z }))
         };
@@ -1899,6 +1983,7 @@
         player.pitch = data.player.pitch || 0;
         player.lives = data.player.lives ?? MAX_LIVES;
         player.meat = data.player.meat ?? 2;
+        setGodMode(Boolean(data.player.godMode), false);
         graceTimer = 5.0;
 
         (data.allies || []).forEach(a => spawnMonsterPuppy(true, a));
@@ -1935,11 +2020,24 @@
     }
 
     function updateHUD() {
-      const hearts = '❤️'.repeat(player.lives) + '🤍'.repeat(MAX_LIVES - player.lives);
-      document.getElementById('livesBar').textContent = hearts;
+      const livesBar = document.getElementById('livesBar');
+      if (player.godMode) {
+        livesBar.textContent = '🛡️ ∞';
+        livesBar.setAttribute('aria-label', 'God Mode active: infinite lives');
+      } else {
+        livesBar.textContent = '❤️'.repeat(player.lives) + '🤍'.repeat(MAX_LIVES - player.lives);
+        livesBar.setAttribute('aria-label', `${player.lives} of ${MAX_LIVES} lives remaining`);
+      }
       document.getElementById('meatCount').textContent = player.meat;
       document.getElementById('allyCount').textContent = monsters.filter(m => m.isAlly).length;
-      document.getElementById('btnFly').classList.toggle('active', player.flying);
+      const btnFly = document.getElementById('btnFly');
+      btnFly.classList.toggle('active', player.flying);
+      btnFly.setAttribute('aria-pressed', String(player.flying));
+      const btnGod = document.getElementById('btnGodMode');
+      if (btnGod) {
+        btnGod.classList.toggle('god-active', player.godMode);
+        btnGod.setAttribute('aria-pressed', String(player.godMode));
+      }
     }
 
     function showStatus(msg) {
@@ -2065,6 +2163,7 @@
         }
         if (e.code === 'KeyE') eatMonsterMeat();
         if (e.code === 'KeyT') performTameAction();
+        if (e.code === 'KeyG' && !e.repeat) setGodMode(!player.godMode);
         if (e.code === 'Escape' || e.code === 'KeyP') openPause();
 
         // 12-Slot Hotbar Keys: 1-9, 0, -, =
@@ -2211,14 +2310,17 @@
       // Top HUD Buttons
       document.getElementById('btnEat').addEventListener('click', eatMonsterMeat);
       document.getElementById('btnTame').addEventListener('click', performTameAction);
+      document.getElementById('btnGodMode').addEventListener('click', () => setGodMode(!player.godMode));
       document.getElementById('btnFly').addEventListener('click', () => { player.flying = !player.flying; updateHUD(); });
-      document.getElementById('btnTouch').addEventListener('click', () => {
+      document.getElementById('btnTouch').addEventListener('click', e => {
         isTouchMode = !isTouchMode;
         document.body.classList.toggle('touch-mode', isTouchMode);
+        e.currentTarget.setAttribute('aria-pressed', String(isTouchMode));
       });
       document.getElementById('btnMute').addEventListener('click', e => {
         AudioSFX.muted = !AudioSFX.muted;
         e.currentTarget.textContent = AudioSFX.muted ? '🔇' : '🔊';
+        e.currentTarget.setAttribute('aria-pressed', String(AudioSFX.muted));
       });
       document.getElementById('btnPause').addEventListener('click', openPause);
 
@@ -2229,18 +2331,27 @@
       document.querySelectorAll('.light-opt').forEach(btn => {
         btn.addEventListener('click', () => applyLightingMode(btn.dataset.light));
       });
+      document.querySelectorAll('.god-opt').forEach(btn => {
+        btn.addEventListener('click', () => setGodMode(btn.dataset.god === 'true'));
+      });
 
-      // Biome Selection
+      // Biome Selection (ARIA radio sync)
       document.querySelectorAll('.biome-card').forEach(btn => {
         btn.addEventListener('click', () => {
-          document.querySelectorAll('.biome-card').forEach(b => b.classList.remove('selected'));
+          document.querySelectorAll('.biome-card').forEach(b => {
+            b.classList.remove('selected');
+            b.setAttribute('aria-checked', 'false');
+          });
           btn.classList.add('selected');
+          btn.setAttribute('aria-checked', 'true');
           currentBiome = btn.dataset.biome;
         });
       });
 
-      // Dialogs (with Escape resume support on Pause)
+      // Dialogs (with Escape resume on Pause, prevent frozen screen on Start/GameOver)
       document.getElementById('pauseDialog').addEventListener('cancel', () => { gameActive = true; });
+      document.getElementById('startDialog').addEventListener('cancel', e => e.preventDefault());
+      document.getElementById('gameOverDialog').addEventListener('cancel', e => e.preventDefault());
 
       document.getElementById('btnStartNew').addEventListener('click', () => {
         AudioSFX.init();
@@ -2282,17 +2393,25 @@
       });
     }
 
+    function clearInputKeys() {
+      for (const k in keys) keys[k] = false;
+      joyVec.x = 0;
+      joyVec.y = 0;
+    }
+
     function openPause() {
       if (!gameActive) return;
       gameActive = false;
+      clearInputKeys();
       if (document.pointerLockElement) document.exitPointerLock();
       document.getElementById('pauseDialog').showModal();
     }
 
     function openStartDialog() {
       gameActive = false;
+      clearInputKeys();
       if (document.pointerLockElement) document.exitPointerLock();
-      document.getElementById('btnLoadSave').style.display = localStorage.getItem(SAVE_KEY) ? 'block' : 'none';
+      document.getElementById('btnLoadSave').hidden = !localStorage.getItem(SAVE_KEY);
       document.getElementById('startDialog').showModal();
     }
 
@@ -2317,7 +2436,7 @@
       renderer.render(scene, camera);
     }
 
-    window.onload = function () {
+    window.addEventListener('load', function () {
       if (isTouchMode) document.body.classList.add('touch-mode');
       initScene();
       buildHotbar();
@@ -2325,7 +2444,7 @@
       generateWorld('twilight_valley');
       openStartDialog();
       animate();
-    };
+    });
   </script>
 </body>
 </html>
