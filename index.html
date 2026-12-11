@@ -1,0 +1,2331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>GretaCraft — Moody Twilight 3D Voxel Sandbox</title>
+  <!-- Three.js r128 via cdnjs -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    :root {
+      --bg-sky: #2b254a;
+      --panel-bg: rgba(30, 24, 54, 0.86);
+      --panel-border: rgba(167, 139, 250, 0.45);
+      --accent-rose: #f43f5e;
+      --accent-violet: #a78bfa;
+      --accent-gold: #fbbf24;
+      --accent-cyan: #22d3ee;
+      --accent-green: #34d399;
+      --text-main: #f5f3ff;
+      --text-muted: #c4b5fd;
+      --radius: 12px;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: linear-gradient(180deg, #2b254a 0%, #43366b 100%);
+      color: var(--text-main);
+      font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      touch-action: none;
+    }
+
+    /* Main 3D Viewport */
+    main#gameViewport {
+      position: relative;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+    }
+
+    canvas#gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+      outline: none;
+    }
+
+    /* Screen Feedback Vignettes */
+    #damageVignette, #healVignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 14;
+      opacity: 0;
+      transition: opacity 0.22s ease-out;
+    }
+    #damageVignette {
+      background: radial-gradient(circle, transparent 48%, rgba(244, 63, 94, 0.65) 100%);
+    }
+    #healVignette {
+      background: radial-gradient(circle, transparent 50%, rgba(52, 211, 153, 0.42) 100%);
+    }
+
+    /* Crosshair & Target Readout */
+    #crosshair {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 22px;
+      height: 22px;
+      pointer-events: none;
+      z-index: 12;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #crosshair::before, #crosshair::after {
+      content: '';
+      position: absolute;
+      background: rgba(245, 243, 255, 0.92);
+      box-shadow: 0 0 4px rgba(15, 10, 30, 0.9);
+      border-radius: 2px;
+    }
+    #crosshair::before { width: 16px; height: 2px; }
+    #crosshair::after { width: 2px; height: 16px; }
+    #crosshair.target-hostile::before, #crosshair.target-hostile::after {
+      background: #fb7185;
+      box-shadow: 0 0 8px #f43f5e;
+    }
+    #crosshair.target-ally::before, #crosshair.target-ally::after {
+      background: #22d3ee;
+      box-shadow: 0 0 8px #22d3ee;
+    }
+
+    #targetLabel {
+      position: fixed;
+      top: calc(50% + 22px);
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(24, 18, 44, 0.88);
+      border: 1px solid rgba(167, 139, 250, 0.45);
+      color: #fff;
+      pointer-events: none;
+      z-index: 12;
+      opacity: 0;
+      transition: opacity 0.14s ease;
+      white-space: nowrap;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+    }
+
+    /* Top HUD Header Landmark */
+    header#hudTop {
+      position: fixed;
+      top: calc(env(safe-area-inset-top, 6px) + 6px);
+      left: calc(env(safe-area-inset-left, 8px) + 8px);
+      right: calc(env(safe-area-inset-right, 8px) + 8px);
+      z-index: 20;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .hud-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      pointer-events: auto;
+    }
+
+    .hud-pill {
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(8px);
+      border-radius: var(--radius);
+      padding: 6px 10px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      box-shadow: 0 4px 14px rgba(10, 6, 24, 0.4);
+    }
+
+    #livesBar {
+      font-size: 1rem;
+      letter-spacing: 2px;
+    }
+
+    .hud-btn {
+      background: linear-gradient(180deg, rgba(67, 54, 107, 0.92), rgba(37, 29, 66, 0.92));
+      color: var(--text-main);
+      border: 1px solid var(--panel-border);
+      border-radius: var(--radius);
+      padding: 7px 10px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      box-shadow: 0 3px 10px rgba(10, 6, 24, 0.38);
+      transition: transform 0.1s, border-color 0.15s, background 0.15s;
+    }
+    .hud-btn:hover {
+      border-color: var(--accent-gold);
+      background: linear-gradient(180deg, rgba(84, 68, 132, 0.95), rgba(49, 39, 86, 0.95));
+    }
+    .hud-btn:active { transform: scale(0.95); }
+    .hud-btn.active { border-color: var(--accent-cyan); color: var(--accent-cyan); }
+    .hud-btn kbd {
+      font-family: monospace;
+      font-size: 0.7rem;
+      padding: 1px 4px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.14);
+    }
+
+    /* Accessible Live Status Toast */
+    #statusBanner {
+      position: fixed;
+      top: calc(env(safe-area-inset-top, 8px) + 54px);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 22;
+      background: rgba(30, 24, 54, 0.92);
+      border: 1px solid var(--accent-violet);
+      color: #fff;
+      padding: 6px 15px;
+      border-radius: 999px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+      max-width: 92vw;
+      text-align: center;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    }
+    #statusBanner.show { opacity: 1; }
+
+    /* Hotbar Navigation Landmark (12 Slots: 6 Blocks + 6 Furniture) */
+    nav#hotbarNav {
+      position: fixed;
+      bottom: calc(env(safe-area-inset-bottom, 6px) + 8px);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(10px);
+      border-radius: 14px;
+      padding: 5px;
+      display: flex;
+      gap: 4px;
+      max-width: 96vw;
+      overflow-x: auto;
+      scrollbar-width: none;
+      box-shadow: 0 8px 24px rgba(10, 6, 24, 0.55);
+    }
+    nav#hotbarNav::-webkit-scrollbar { display: none; }
+
+    .hotbar-slot {
+      position: relative;
+      width: 46px;
+      height: 46px;
+      flex: 0 0 46px;
+      border-radius: 9px;
+      border: 2px solid rgba(196, 181, 253, 0.2);
+      background: rgba(20, 16, 38, 0.78);
+      color: var(--text-main);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2px;
+      transition: transform 0.1s, border-color 0.15s, box-shadow 0.15s;
+    }
+    .hotbar-slot.selected {
+      border-color: var(--accent-violet);
+      box-shadow: 0 0 12px rgba(167, 139, 250, 0.6), inset 0 0 8px rgba(167, 139, 250, 0.25);
+      transform: translateY(-2px);
+    }
+    .hotbar-slot.furniture-slot {
+      border-color: rgba(251, 191, 36, 0.35);
+    }
+    .hotbar-slot.furniture-slot.selected {
+      border-color: var(--accent-gold);
+      box-shadow: 0 0 12px rgba(251, 191, 36, 0.6), inset 0 0 8px rgba(251, 191, 36, 0.25);
+    }
+    .hotbar-slot .slot-key {
+      position: absolute;
+      top: 2px;
+      left: 4px;
+      font-size: 0.58rem;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+    .hotbar-slot .slot-icon {
+      font-size: 1.2rem;
+      line-height: 1;
+    }
+    .hotbar-slot .slot-name {
+      font-size: 0.5rem;
+      line-height: 1.05;
+      margin-top: 2px;
+      color: #e9d5ff;
+      max-width: 42px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* Mobile / Touch Controls */
+    #mobileControls {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 18;
+      display: none;
+    }
+    body.touch-mode #mobileControls {
+      display: block;
+    }
+
+    #joyBase {
+      position: fixed;
+      left: calc(env(safe-area-inset-left, 8px) + 14px);
+      bottom: calc(env(safe-area-inset-bottom, 6px) + 74px);
+      width: 110px;
+      height: 110px;
+      border-radius: 50%;
+      background: rgba(30, 24, 54, 0.55);
+      border: 2px solid rgba(167, 139, 250, 0.55);
+      pointer-events: auto;
+      touch-action: none;
+    }
+    #joyKnob {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 44px;
+      height: 44px;
+      margin: -22px 0 0 -22px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #c4b5fd, #6d28d9);
+      border: 2px solid rgba(255, 255, 255, 0.5);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+    }
+
+    #mobileActionPad {
+      position: fixed;
+      right: calc(env(safe-area-inset-right, 8px) + 12px);
+      bottom: calc(env(safe-area-inset-bottom, 6px) + 74px);
+      display: grid;
+      grid-template-columns: repeat(2, 54px);
+      gap: 8px;
+      pointer-events: auto;
+    }
+    .touch-btn {
+      width: 54px;
+      height: 54px;
+      border-radius: 15px;
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      background: rgba(30, 24, 54, 0.78);
+      color: #fff;
+      font-size: 0.65rem;
+      font-weight: 800;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+      cursor: pointer;
+    }
+    .touch-btn:active { transform: scale(0.92); }
+    .touch-btn span.ico { font-size: 1.15rem; line-height: 1; }
+    .touch-btn.btn-attack { border-color: #fb7185; background: rgba(159, 18, 57, 0.78); }
+    .touch-btn.btn-place  { border-color: #fbbf24; background: rgba(146, 64, 14, 0.78); }
+    .touch-btn.btn-tame   { border-color: #22d3ee; background: rgba(14, 116, 144, 0.78); }
+    .touch-btn.btn-eat    { border-color: #34d399; background: rgba(6, 95, 70, 0.78); }
+
+    /* Native Accessible Dialog Modals */
+    dialog.twilight-modal {
+      margin: auto;
+      padding: 0;
+      border: 1px solid rgba(167, 139, 250, 0.6);
+      border-radius: 18px;
+      background: linear-gradient(160deg, #251f42 0%, #17122c 100%);
+      color: var(--text-main);
+      width: min(540px, 92vw);
+      max-height: 90dvh;
+      overflow-y: auto;
+      box-shadow: 0 24px 60px rgba(8, 5, 20, 0.8), 0 0 32px rgba(167, 139, 250, 0.22);
+    }
+    dialog.twilight-modal::backdrop {
+      background: rgba(15, 11, 30, 0.72);
+      backdrop-filter: blur(6px);
+    }
+
+    .modal-inner {
+      padding: 20px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+
+    .modal-title {
+      margin: 0;
+      font-size: 1.7rem;
+      font-weight: 900;
+      letter-spacing: 0.03em;
+      background: linear-gradient(90deg, #e0e7ff, #c084fc, #fbbf24);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      text-align: center;
+    }
+    .modal-sub {
+      margin: 0;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.88rem;
+      line-height: 1.4;
+    }
+
+    .setting-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .setting-box {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(196, 181, 253, 0.22);
+      border-radius: 12px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .setting-label {
+      font-size: 0.72rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+    }
+    .seg-group {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+    }
+    .seg-btn {
+      padding: 6px 6px;
+      border-radius: 8px;
+      border: 1px solid rgba(196, 181, 253, 0.25);
+      background: rgba(15, 11, 30, 0.55);
+      color: var(--text-muted);
+      font-size: 0.74rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+    .seg-btn.active {
+      background: rgba(139, 92, 246, 0.35);
+      border-color: var(--accent-violet);
+      color: #fff;
+    }
+
+    .biome-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .biome-card {
+      background: rgba(255, 255, 255, 0.05);
+      border: 2px solid rgba(196, 181, 253, 0.18);
+      border-radius: 12px;
+      padding: 9px 7px;
+      color: var(--text-main);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      text-align: center;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .biome-card.selected {
+      border-color: var(--accent-gold);
+      background: rgba(251, 191, 36, 0.14);
+    }
+    .biome-card .b-ico { font-size: 1.35rem; }
+    .biome-card .b-name { font-size: 0.78rem; font-weight: 800; }
+    .biome-card .b-desc { font-size: 0.66rem; color: var(--text-muted); line-height: 1.25; }
+
+    .controls-list {
+      margin: 0;
+      padding: 9px 12px;
+      list-style: none;
+      background: rgba(12, 9, 26, 0.45);
+      border-radius: 10px;
+      font-size: 0.77rem;
+      color: #e9d5ff;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px 10px;
+    }
+    .controls-list kbd {
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 5px;
+      padding: 1px 5px;
+      font-family: monospace;
+      color: #fff;
+    }
+
+    .primary-btn {
+      width: 100%;
+      padding: 12px 16px;
+      border-radius: 12px;
+      border: 1px solid #c4b5fd;
+      background: linear-gradient(180deg, #8b5cf6, #6d28d9);
+      color: #fff;
+      font-size: 0.98rem;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      cursor: pointer;
+      box-shadow: 0 6px 20px rgba(109, 40, 217, 0.45);
+      transition: transform 0.1s, filter 0.15s;
+    }
+    .primary-btn:hover { filter: brightness(1.1); }
+    .primary-btn:active { transform: scale(0.98); }
+
+    .secondary-btn {
+      width: 100%;
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(196, 181, 253, 0.3);
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--text-main);
+      font-size: 0.88rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .secondary-btn:hover { background: rgba(255, 255, 255, 0.13); }
+
+    @media (max-width: 640px) {
+      .biome-grid { grid-template-columns: 1fr; }
+      .setting-row { grid-template-columns: 1fr; }
+      .controls-list { grid-template-columns: 1fr; }
+      .hud-pill { padding: 5px 8px; font-size: 0.76rem; }
+      .hud-btn { padding: 6px 8px; font-size: 0.74rem; }
+      .hud-btn kbd { display: none; }
+      .hotbar-slot { width: 42px; height: 42px; flex: 0 0 42px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Semantic Main Landmark wrapping the 3D WebGL Canvas -->
+  <main id="gameViewport">
+    <canvas id="gameCanvas" role="application" aria-label="GretaCraft 3D World" tabindex="0"></canvas>
+    <div id="damageVignette" aria-hidden="true"></div>
+    <div id="healVignette" aria-hidden="true"></div>
+    <div id="crosshair" aria-hidden="true"></div>
+    <div id="targetLabel" aria-hidden="true"></div>
+  </main>
+
+  <!-- Semantic Header Landmark for HUD -->
+  <header id="hudTop" aria-label="Survival status and quick actions">
+    <div class="hud-group">
+      <div class="hud-pill" aria-label="Player Lives">
+        <span id="livesBar" role="status" aria-live="polite">❤️❤️❤️❤️❤️</span>
+      </div>
+      <div class="hud-pill" aria-label="Monster Meat Inventory" title="Monster Meat (Press E to eat)">
+        <span aria-hidden="true">🥩</span>
+        <span id="meatCount">2</span>
+      </div>
+      <div class="hud-pill" aria-label="Tamed Ally Puppies" title="Tamed Ally Puppies">
+        <span aria-hidden="true">🐺</span>
+        <span id="allyCount">0</span>
+      </div>
+    </div>
+
+    <div class="hud-group">
+      <button type="button" class="hud-btn" id="btnEat" title="Eat Monster Meat (E)" aria-label="Eat Monster Meat">
+        🍖 Eat <kbd>E</kbd>
+      </button>
+      <button type="button" class="hud-btn" id="btnTame" title="Tame Monster Puppy (T)" aria-label="Tame Monster Puppy">
+        ✨ Tame <kbd>T</kbd>
+      </button>
+      <button type="button" class="hud-btn" id="btnFly" title="Toggle Flight (V)" aria-label="Toggle Flight Mode">
+        🦇 Fly
+      </button>
+      <button type="button" class="hud-btn" id="btnTouch" title="Toggle Mobile Touch Controls" aria-label="Toggle Touch Controls">
+        📱
+      </button>
+      <button type="button" class="hud-btn" id="btnMute" title="Toggle Sound" aria-label="Toggle Sound">
+        🔊
+      </button>
+      <button type="button" class="hud-btn" id="btnPause" title="Pause & Settings (Esc or P)" aria-label="Open Pause and Settings">
+        ⚙️
+      </button>
+    </div>
+  </header>
+
+  <!-- Accessible Live Status Toast -->
+  <div id="statusBanner" role="status" aria-live="polite"></div>
+
+  <!-- Semantic Navigation Landmark for Hotbar (6 Blocks + 6 Furniture) -->
+  <nav id="hotbarNav" aria-label="Building blocks and furniture hotbar"></nav>
+
+  <!-- Mobile / Tablet Touch Controls -->
+  <section id="mobileControls" aria-label="Mobile touch controls">
+    <div id="joyBase" aria-label="Movement joystick">
+      <div id="joyKnob"></div>
+    </div>
+    <div id="mobileActionPad">
+      <button type="button" class="touch-btn btn-attack" id="mBtnAttack" aria-label="Mine or Attack">
+        <span class="ico">⚔️</span><span>HIT/DIG</span>
+      </button>
+      <button type="button" class="touch-btn btn-place" id="mBtnPlace" aria-label="Place Block or Furniture">
+        <span class="ico">🧱</span><span>PLACE</span>
+      </button>
+      <button type="button" class="touch-btn" id="mBtnJump" aria-label="Jump">
+        <span class="ico">⬆️</span><span>JUMP</span>
+      </button>
+      <button type="button" class="touch-btn btn-tame" id="mBtnTame" aria-label="Tame Monster Puppy">
+        <span class="ico">✨</span><span>TAME</span>
+      </button>
+      <button type="button" class="touch-btn btn-eat" id="mBtnEat" aria-label="Eat Monster Meat">
+        <span class="ico">🍖</span><span>EAT</span>
+      </button>
+      <button type="button" class="touch-btn" id="mBtnFly" aria-label="Toggle Flight">
+        <span class="ico">🦇</span><span>FLY</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- Native Start Dialog -->
+  <dialog id="startDialog" class="twilight-modal" aria-labelledby="startTitle">
+    <div class="modal-inner">
+      <h1 id="startTitle" class="modal-title">🌙 GRETACRAFT</h1>
+      <p class="modal-sub">Explore a luminous twilight world. Build &amp; furnish cozy cottages, tame Monster Puppies as allies, or slay &amp; eat them to survive!</p>
+
+      <!-- Difficulty & Lighting Mode Controls -->
+      <div class="setting-row">
+        <div class="setting-box">
+          <span class="setting-label">Difficulty</span>
+          <div class="seg-group" role="group" aria-label="Select difficulty">
+            <button type="button" class="seg-btn diff-opt active" data-diff="balanced">🛡️ Balanced</button>
+            <button type="button" class="seg-btn diff-opt" data-diff="challenging">⚔️ Challenging</button>
+          </div>
+        </div>
+        <div class="setting-box">
+          <span class="setting-label">Lighting Mode</span>
+          <div class="seg-group" role="group" aria-label="Select lighting mode">
+            <button type="button" class="seg-btn light-opt active" data-light="twilight">🌙 Twilight</button>
+            <button type="button" class="seg-btn light-opt" data-light="bright">🌕 Bright Moon</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3 Selectable Biomes -->
+      <div class="biome-grid" role="radiogroup" aria-label="Choose biome">
+        <button type="button" class="biome-card selected" data-biome="twilight_valley">
+          <span class="b-ico">🏡</span>
+          <span class="b-name">Twilight Valley</span>
+          <span class="b-desc">Rolling hills, trees &amp; furnished cottage</span>
+        </button>
+        <button type="button" class="biome-card" data-biome="moonlit_isles">
+          <span class="b-ico">🏝️</span>
+          <span class="b-name">Moonlit Isles</span>
+          <span class="b-desc">Glowing archipelago &amp; moonlit waters</span>
+        </button>
+        <button type="button" class="biome-card" data-biome="builders_flat">
+          <span class="b-ico">🏰</span>
+          <span class="b-name">Builder's Flat</span>
+          <span class="b-desc">Flat world with furnished gothic house</span>
+        </button>
+      </div>
+
+      <ul class="controls-list">
+        <li><kbd>WASD</kbd> Move &amp; <kbd>Space</kbd> Jump</li>
+        <li><kbd>V</kbd> / Double <kbd>Space</kbd> Fly</li>
+        <li><kbd>L-Click</kbd> Mine / Attack Puppy</li>
+        <li><kbd>R-Click</kbd> Place Block / Furniture</li>
+        <li><kbd>E</kbd> Eat Meat (+1 ❤️)</li>
+        <li><kbd>T</kbd> Tame Puppy (Ally 🐺)</li>
+      </ul>
+
+      <button type="button" class="primary-btn" id="btnStartNew">✨ PLAY GRETACRAFT</button>
+      <button type="button" class="secondary-btn" id="btnLoadSave" style="display:none;">💾 CONTINUE SAVED WORLD</button>
+    </div>
+  </dialog>
+
+  <!-- Native Pause & Settings Dialog -->
+  <dialog id="pauseDialog" class="twilight-modal" aria-labelledby="pauseTitle">
+    <div class="modal-inner">
+      <h2 id="pauseTitle" class="modal-title">⏸️ PAUSE &amp; SETTINGS</h2>
+
+      <div class="setting-row">
+        <div class="setting-box">
+          <span class="setting-label">Difficulty</span>
+          <div class="seg-group" role="group" aria-label="Change difficulty">
+            <button type="button" class="seg-btn diff-opt active" data-diff="balanced">🛡️ Balanced</button>
+            <button type="button" class="seg-btn diff-opt" data-diff="challenging">⚔️ Challenging</button>
+          </div>
+        </div>
+        <div class="setting-box">
+          <span class="setting-label">Lighting Mode</span>
+          <div class="seg-group" role="group" aria-label="Change lighting mode">
+            <button type="button" class="seg-btn light-opt active" data-light="twilight">🌙 Twilight</button>
+            <button type="button" class="seg-btn light-opt" data-light="bright">🌕 Bright Moon</button>
+          </div>
+        </div>
+      </div>
+
+      <button type="button" class="primary-btn" id="btnResume">▶️ RESUME GAME</button>
+      <button type="button" class="secondary-btn" id="btnSaveWorld">💾 SAVE WORLD</button>
+      <button type="button" class="secondary-btn" id="btnReturnTitle">🌙 NEW WORLD / BIOME</button>
+    </div>
+  </dialog>
+
+  <!-- Native Game Over Dialog -->
+  <dialog id="gameOverDialog" class="twilight-modal" aria-labelledby="gameOverTitle">
+    <div class="modal-inner">
+      <h2 id="gameOverTitle" class="modal-title">💫 OUT OF LIVES</h2>
+      <p class="modal-sub">The Monster Puppies caught you! Respawn at your cottage with 5 fresh lives and 2 Monster Meat.</p>
+      <button type="button" class="primary-btn" id="btnRespawn">❤️ RESPAWN (5 LIVES)</button>
+      <button type="button" class="secondary-btn" id="btnGameOverTitle">🌙 MAIN MENU</button>
+    </div>
+  </dialog>
+
+  <script>
+    'use strict';
+
+    // =========================================================================
+    // 1. CONSTANTS, BLOCKS, FURNITURE & HOTBAR (12 SLOTS)
+    // =========================================================================
+    const WORLD_X = 42;
+    const WORLD_Y = 20;
+    const WORLD_Z = 42;
+    const WATER_LEVEL = 4;
+    const MAX_LIVES = 5;
+    const SAVE_KEY = 'gretacraft_twilight_save_v2';
+
+    const BLOCK = {
+      AIR: 0,
+      TWILIGHT_TURF: 1,
+      SLATE_STONE: 2,
+      DARK_OAK: 3,
+      GOTHIC_BRICK: 4,
+      STAINED_GLASS: 5,
+      OBSIDIAN: 6,
+      TREE_TRUNK: 7,
+      DARK_LEAVES: 8,
+      MOON_WATER: 9
+    };
+
+    const HOTBAR_ITEMS = [
+      { id: 'b_turf',     type: 'block', blockId: BLOCK.TWILIGHT_TURF, key: '1', icon: '🌿', name: 'Turf' },
+      { id: 'b_slate',    type: 'block', blockId: BLOCK.SLATE_STONE,   key: '2', icon: '🪨', name: 'Slate' },
+      { id: 'b_oak',      type: 'block', blockId: BLOCK.DARK_OAK,      key: '3', icon: '🪵', name: 'Oak' },
+      { id: 'b_brick',    type: 'block', blockId: BLOCK.GOTHIC_BRICK,  key: '4', icon: '🧱', name: 'Brick' },
+      { id: 'b_glass',    type: 'block', blockId: BLOCK.STAINED_GLASS, key: '5', icon: '🪟', name: 'Glass' },
+      { id: 'b_obsidian', type: 'block', blockId: BLOCK.OBSIDIAN,      key: '6', icon: '🔮', name: 'Obsidian' },
+      { id: 'f_bed',      type: 'furn',  furnId: 'bed',                key: '7', icon: '🛏️', name: 'Bed' },
+      { id: 'f_table',    type: 'furn',  furnId: 'table',              key: '8', icon: '🪵', name: 'Table' },
+      { id: 'f_chair',    type: 'furn',  furnId: 'chair',              key: '9', icon: '🪑', name: 'Chair' },
+      { id: 'f_lantern',  type: 'furn',  furnId: 'lantern',            key: '0', icon: '🏮', name: 'Lantern' },
+      { id: 'f_bookshelf',type: 'furn',  furnId: 'bookshelf',          key: '-', icon: '📚', name: 'Books' },
+      { id: 'f_hearth',   type: 'furn',  furnId: 'hearth',             key: '=', icon: '🔥', name: 'Hearth' }
+    ];
+
+    const DIFFICULTY_CFG = {
+      balanced: {
+        maxHostiles: 6,
+        puppySpeed: 2.85,
+        aggroRange: 11,
+        puppyHp: 2,
+        attackCooldown: 1.75,
+        spawnInterval: 0.12
+      },
+      challenging: {
+        maxHostiles: 9,
+        puppySpeed: 3.9,
+        aggroRange: 15,
+        puppyHp: 3,
+        attackCooldown: 1.25,
+        spawnInterval: 0.25
+      }
+    };
+
+    // =========================================================================
+    // 2. PROCEDURAL WEB AUDIO ENGINE
+    // =========================================================================
+    const AudioSFX = {
+      ctx: null,
+      muted: false,
+      init() {
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) this.ctx = new AC();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+      },
+      tone(freq, type, dur, vol = 0.12, slideTo = null) {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        try {
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(25, slideTo), now + dur);
+          gain.gain.setValueAtTime(vol, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + dur);
+        } catch (e) {}
+      },
+      mine() { this.tone(185, 'triangle', 0.1, 0.12, 85); },
+      place() { this.tone(240, 'triangle', 0.08, 0.13, 165); },
+      hurt() {
+        this.tone(150, 'sawtooth', 0.18, 0.15, 62);
+        setTimeout(() => this.tone(110, 'square', 0.14, 0.11, 50), 55);
+      },
+      hitPuppy() { this.tone(310, 'triangle', 0.11, 0.14, 150); },
+      defeatPuppy() {
+        this.tone(260, 'triangle', 0.18, 0.14, 110);
+        setTimeout(() => this.tone(420, 'sine', 0.18, 0.12, 580), 90);
+      },
+      eat() {
+        this.tone(230, 'triangle', 0.07, 0.12, 160);
+        setTimeout(() => this.tone(300, 'triangle', 0.07, 0.12, 220), 75);
+        setTimeout(() => this.tone(540, 'sine', 0.2, 0.13, 760), 150);
+      },
+      tame() {
+        this.tone(440, 'sine', 0.15, 0.13, 554);
+        setTimeout(() => this.tone(554, 'sine', 0.15, 0.13, 659), 100);
+        setTimeout(() => this.tone(659, 'triangle', 0.26, 0.15, 880), 200);
+      }
+    };
+
+    // =========================================================================
+    // 3. PROCEDURAL 16x16 PIXEL-ART TEXTURES (HIGH CLARITY & READABILITY)
+    // =========================================================================
+    function makePixelTex(drawFn) {
+      const c = document.createElement('canvas');
+      c.width = 16;
+      c.height = 16;
+      const g = c.getContext('2d');
+      drawFn(g);
+      const tex = new THREE.CanvasTexture(c);
+      tex.magFilter = THREE.NearestFilter;
+      tex.minFilter = THREE.NearestFilter;
+      return tex;
+    }
+
+    function createBlockMaterials() {
+      const speck = (g, palette) => {
+        for (let y = 0; y < 16; y++) {
+          for (let x = 0; x < 16; x++) {
+            g.fillStyle = palette[(Math.random() * palette.length) | 0];
+            g.fillRect(x, y, 1, 1);
+          }
+        }
+      };
+
+      const turfTex = makePixelTex(g => {
+        speck(g, ['#594a63', '#4e4159', '#655470']);
+        for (let x = 0; x < 16; x++) {
+          const h = 4 + ((x * 5) % 3);
+          for (let y = 0; y < h; y++) {
+            g.fillStyle = y === 0 ? '#4f8f6b' : '#3d7357';
+            g.fillRect(x, y, 1, 1);
+          }
+        }
+      });
+
+      const slateTex = makePixelTex(g => {
+        speck(g, ['#646b82', '#575e73', '#727991', '#4f5569']);
+        g.fillStyle = '#858ca6';
+        g.fillRect(2, 3, 5, 1);
+        g.fillRect(9, 10, 4, 1);
+      });
+
+      const oakTex = makePixelTex(g => {
+        g.fillStyle = '#78523d';
+        g.fillRect(0, 0, 16, 16);
+        for (let y = 0; y < 16; y++) {
+          g.fillStyle = y % 4 === 0 ? '#4e3326' : (y % 2 === 0 ? '#875d46' : '#704b37');
+          g.fillRect(0, y, 16, 1);
+        }
+        g.fillStyle = '#4e3326';
+        g.fillRect(6, 0, 1, 8);
+        g.fillRect(12, 8, 1, 8);
+      });
+
+      const brickTex = makePixelTex(g => {
+        g.fillStyle = '#3b2d3c';
+        g.fillRect(0, 0, 16, 16);
+        for (let row = 0; row < 4; row++) {
+          const off = (row % 2) * 4;
+          for (let col = -1; col < 3; col++) {
+            g.fillStyle = (row + col) % 2 === 0 ? '#9e3b52' : '#853044';
+            g.fillRect(col * 8 + off + 1, row * 4 + 1, 7, 3);
+          }
+        }
+      });
+
+      const glassTex = makePixelTex(g => {
+        g.fillStyle = 'rgba(167, 139, 250, 0.36)';
+        g.fillRect(0, 0, 16, 16);
+        g.strokeStyle = '#ddd6fe';
+        g.lineWidth = 2;
+        g.strokeRect(1, 1, 14, 14);
+        g.fillStyle = 'rgba(255, 255, 255, 0.65)';
+        g.fillRect(3, 3, 2, 2);
+        g.fillRect(5, 5, 2, 1);
+      });
+
+      const obsidianTex = makePixelTex(g => {
+        speck(g, ['#31254a', '#3d2e5c', '#261d3b', '#4b3870']);
+        g.fillStyle = '#a78bfa';
+        g.fillRect(3, 4, 2, 1);
+        g.fillRect(10, 11, 2, 2);
+      });
+
+      const trunkTex = makePixelTex(g => {
+        speck(g, ['#593e34', '#4a322a', '#69493e']);
+        for (let x = 0; x < 16; x += 3) {
+          g.fillStyle = '#3a2620';
+          g.fillRect(x, 0, 1, 16);
+        }
+      });
+
+      const leavesTex = makePixelTex(g => {
+        speck(g, ['#3b5e54', '#2e4d46', '#4a7567', '#54437a']);
+      });
+
+      const waterTex = makePixelTex(g => {
+        speck(g, ['#3b5998', '#4a6bb0', '#314b82', '#6085cc']);
+      });
+
+      return {
+        [BLOCK.TWILIGHT_TURF]: new THREE.MeshLambertMaterial({ map: turfTex }),
+        [BLOCK.SLATE_STONE]:   new THREE.MeshLambertMaterial({ map: slateTex }),
+        [BLOCK.DARK_OAK]:      new THREE.MeshLambertMaterial({ map: oakTex }),
+        [BLOCK.GOTHIC_BRICK]:  new THREE.MeshLambertMaterial({ map: brickTex }),
+        [BLOCK.STAINED_GLASS]: new THREE.MeshLambertMaterial({ map: glassTex, transparent: true, opacity: 0.72 }),
+        [BLOCK.OBSIDIAN]:      new THREE.MeshLambertMaterial({ map: obsidianTex }),
+        [BLOCK.TREE_TRUNK]:    new THREE.MeshLambertMaterial({ map: trunkTex }),
+        [BLOCK.DARK_LEAVES]:   new THREE.MeshLambertMaterial({ map: leavesTex }),
+        [BLOCK.MOON_WATER]:    new THREE.MeshLambertMaterial({ map: waterTex, transparent: true, opacity: 0.74 })
+      };
+    }
+
+    // =========================================================================
+    // 4. GLOBAL GAME STATE
+    // =========================================================================
+    let scene, camera, renderer, blockMaterials;
+    let hemiLight, moonDirLight, ambientLight;
+    let worldData = new Uint8Array(WORLD_X * WORLD_Y * WORLD_Z);
+    let worldMeshGroup = null;
+    let furnitureMap = new Map();
+    let flickeringLights = [];
+    let monsters = [];
+    let particles = [];
+    let fireflyParticles = null;
+    let highlightMesh = null;
+
+    let currentBiome = 'twilight_valley';
+    let currentDifficulty = 'balanced';
+    let currentLighting = 'twilight';
+    let selectedSlot = 0;
+    let gameActive = false;
+    let isPointerLocked = false;
+    let isTouchMode = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+    let graceTimer = 10.0; // 10-second spawn grace period at game start
+
+    const player = {
+      pos: new THREE.Vector3(20.5, 10, 23.5),
+      vel: new THREE.Vector3(0, 0, 0),
+      yaw: 0,
+      pitch: 0,
+      onGround: false,
+      flying: false,
+      lives: MAX_LIVES,
+      meat: 2,
+      invulnTimer: 0,
+      lastSpaceTime: 0
+    };
+
+    const keys = {};
+    const joyVec = { x: 0, y: 0 };
+    let isDraggingLook = false;
+    let lastLookX = 0, lastLookY = 0;
+    let statusTimeout = null;
+    let clock = null;
+
+    // =========================================================================
+    // 5. VOXEL WORLD HELPERS & GENERATION (3 BIOMES + FURNISHED COTTAGES)
+    // =========================================================================
+    function idx(x, y, z) { return x + WORLD_X * (z + WORLD_Z * y); }
+    function inBounds(x, y, z) { return x >= 0 && x < WORLD_X && y >= 0 && y < WORLD_Y && z >= 0 && z < WORLD_Z; }
+    function getBlock(x, y, z) { return inBounds(x, y, z) ? worldData[idx(x, y, z)] : BLOCK.AIR; }
+    function setBlock(x, y, z, val) { if (inBounds(x, y, z)) worldData[idx(x, y, z)] = val; }
+    function isSolid(x, y, z) {
+      const b = getBlock(x, y, z);
+      return b !== BLOCK.AIR && b !== BLOCK.MOON_WATER;
+    }
+
+    function heightAt(x, z, biome) {
+      if (biome === 'builders_flat') return 5;
+      // Flatten a cozy clearing near the starter cottage in Twilight Valley
+      if (biome === 'twilight_valley' && x >= 15 && x <= 26 && z >= 13 && z <= 25) return 6;
+      const n1 = Math.sin(x * 0.15) * Math.cos(z * 0.15);
+      const n2 = Math.sin(x * 0.3 + 1.2) * Math.sin(z * 0.25 + 0.7);
+      if (biome === 'moonlit_isles') {
+        const dist = Math.hypot(x - WORLD_X / 2, z - WORLD_Z / 2);
+        const island = Math.max(0, 1 - dist / 16) * 5.2;
+        return Math.floor(2.6 + island + n1 * 2.1 + n2 * 1.0);
+      }
+      return Math.floor(6 + n1 * 2.5 + n2 * 1.2);
+    }
+
+    function buildFurnishedCottage(sx, sy, sz) {
+      // 7x7 cozy furnished gothic cottage
+      for (let x = sx; x <= sx + 6; x++) {
+        for (let z = sz; z <= sz + 6; z++) {
+          setBlock(x, sy - 1, z, BLOCK.DARK_OAK);
+          const isWall = (x === sx || x === sx + 6 || z === sz || z === sz + 6);
+          if (isWall) {
+            for (let y = sy; y <= sy + 3; y++) {
+              // Front doorway facing +Z
+              if (z === sz + 6 && x === sx + 3 && (y === sy || y === sy + 1)) {
+                setBlock(x, y, z, BLOCK.AIR);
+                continue;
+              }
+              // Stained glass windows
+              if (((x === sx || x === sx + 6) && z === sz + 3 && y === sy + 1) ||
+                  (z === sz && (x === sx + 2 || x === sx + 4) && y === sy + 1)) {
+                setBlock(x, y, z, BLOCK.STAINED_GLASS);
+              } else if (x === sx && z === sz || x === sx + 6 && z === sz || x === sx && z === sz + 6 || x === sx + 6 && z === sz + 6) {
+                setBlock(x, y, z, BLOCK.SLATE_STONE);
+              } else {
+                setBlock(x, y, z, BLOCK.GOTHIC_BRICK);
+              }
+            }
+          } else {
+            for (let y = sy; y <= sy + 3; y++) setBlock(x, y, z, BLOCK.AIR);
+          }
+          setBlock(x, sy + 4, z, BLOCK.SLATE_STONE);
+        }
+      }
+      // Interior 3D Furniture
+      placeFurniture(sx + 1, sy, sz + 1, 'bed');
+      placeFurniture(sx + 5, sy, sz + 1, 'bookshelf');
+      placeFurniture(sx + 3, sy, sz + 3, 'table');
+      placeFurniture(sx + 4, sy, sz + 3, 'chair');
+      placeFurniture(sx + 1, sy, sz + 5, 'lantern');
+      placeFurniture(sx + 5, sy, sz + 5, 'hearth');
+      // Welcoming porch lantern outside
+      placeFurniture(sx + 2, sy, sz + 7, 'lantern');
+    }
+
+    function generateWorld(biome) {
+      currentBiome = biome;
+      worldData.fill(BLOCK.AIR);
+      clearFurniture();
+      clearMonsters();
+
+      for (let x = 0; x < WORLD_X; x++) {
+        for (let z = 0; z < WORLD_Z; z++) {
+          const h = Math.max(1, Math.min(WORLD_Y - 6, heightAt(x, z, biome)));
+          for (let y = 0; y <= h; y++) {
+            if (y === 0) setBlock(x, y, z, BLOCK.OBSIDIAN);
+            else if (y === h) setBlock(x, y, z, biome === 'moonlit_isles' && h <= WATER_LEVEL ? BLOCK.SLATE_STONE : BLOCK.TWILIGHT_TURF);
+            else setBlock(x, y, z, BLOCK.SLATE_STONE);
+          }
+          if (biome === 'moonlit_isles') {
+            for (let y = h + 1; y <= WATER_LEVEL; y++) {
+              setBlock(x, y, z, BLOCK.MOON_WATER);
+            }
+          }
+        }
+      }
+
+      // Trees in Twilight Valley & Moonlit Isles
+      if (biome !== 'builders_flat') {
+        for (let i = 0; i < 22; i++) {
+          const tx = 3 + ((Math.random() * (WORLD_X - 6)) | 0);
+          const tz = 3 + ((Math.random() * (WORLD_Z - 6)) | 0);
+          if (tx >= 14 && tx <= 27 && tz >= 12 && tz <= 27) continue;
+          const th = heightAt(tx, tz, biome);
+          if (biome === 'moonlit_isles' && th <= WATER_LEVEL) continue;
+          const trunkH = 3 + ((Math.random() * 2) | 0);
+          for (let y = 1; y <= trunkH; y++) setBlock(tx, th + y, tz, BLOCK.TREE_TRUNK);
+          for (let dx = -1; dx <= 1; dx++) {
+            for (let dz = -1; dz <= 1; dz++) {
+              setBlock(tx + dx, th + trunkH, tz + dz, BLOCK.DARK_LEAVES);
+              if (Math.abs(dx) + Math.abs(dz) <= 1) {
+                setBlock(tx + dx, th + trunkH + 1, tz + dz, BLOCK.DARK_LEAVES);
+              }
+            }
+          }
+        }
+      }
+
+      // Build cozy furnished starter cottage in Twilight Valley & Builder's Flat
+      if (biome === 'twilight_valley') {
+        buildFurnishedCottage(17, 7, 14);
+      } else if (biome === 'builders_flat') {
+        buildFurnishedCottage(17, 6, 14);
+      }
+
+      rebuildWorldMesh();
+
+      // Spawn Player safely in front of the cottage
+      const spawnX = 20.5, spawnZ = 23.5;
+      const spawnY = Math.max(WATER_LEVEL + 1.5, getSurfaceY(spawnX, spawnZ) + 0.5);
+      player.pos.set(spawnX, spawnY, spawnZ);
+      player.vel.set(0, 0, 0);
+      player.yaw = 0;
+      player.pitch = -0.08;
+      player.lives = MAX_LIVES;
+      player.meat = 2;
+      player.flying = false;
+      player.invulnTimer = 0;
+      graceTimer = 10.0; // 10-second spawn grace period
+
+      // Spawn a few distant Monster Puppies (never close to player)
+      const initialCount = currentDifficulty === 'balanced' ? 4 : 6;
+      for (let i = 0; i < initialCount; i++) {
+        spawnMonsterPuppy(false);
+      }
+      updateHUD();
+    }
+
+    function getSurfaceY(x, z) {
+      const ix = Math.max(0, Math.min(WORLD_X - 1, Math.floor(x)));
+      const iz = Math.max(0, Math.min(WORLD_Z - 1, Math.floor(z)));
+      for (let y = WORLD_Y - 1; y >= 0; y--) {
+        if (isSolid(ix, y, iz)) return y + 1;
+      }
+      return 2;
+    }
+
+    // =========================================================================
+    // 6. FACE-CULLED VOXEL MESH BUILDER
+    // =========================================================================
+    const FACES = [
+      { dir: [ 1, 0, 0], corners: [[1,0,1],[1,0,0],[1,1,0],[1,1,1]], norm: [ 1, 0, 0] },
+      { dir: [-1, 0, 0], corners: [[0,0,0],[0,0,1],[0,1,1],[0,1,0]], norm: [-1, 0, 0] },
+      { dir: [ 0, 1, 0], corners: [[0,1,1],[1,1,1],[1,1,0],[0,1,0]], norm: [ 0, 1, 0] },
+      { dir: [ 0,-1, 0], corners: [[0,0,0],[1,0,0],[1,0,1],[0,0,1]], norm: [ 0,-1, 0] },
+      { dir: [ 0, 0, 1], corners: [[0,0,1],[1,0,1],[1,1,1],[0,1,1]], norm: [ 0, 0, 1] },
+      { dir: [ 0, 0,-1], corners: [[1,0,0],[0,0,0],[0,1,0],[1,1,0]], norm: [ 0, 0,-1] }
+    ];
+
+    function rebuildWorldMesh() {
+      if (worldMeshGroup) {
+        worldMeshGroup.traverse(obj => { if (obj.geometry) obj.geometry.dispose(); });
+        scene.remove(worldMeshGroup);
+      }
+      worldMeshGroup = new THREE.Group();
+
+      const buckets = {};
+      for (const k in blockMaterials) buckets[k] = { pos: [], norm: [], uv: [], idx: [] };
+
+      for (let y = 0; y < WORLD_Y; y++) {
+        for (let z = 0; z < WORLD_Z; z++) {
+          for (let x = 0; x < WORLD_X; x++) {
+            const b = getBlock(x, y, z);
+            if (b === BLOCK.AIR) continue;
+            const bucket = buckets[b];
+            if (!bucket) continue;
+
+            for (let f = 0; f < 6; f++) {
+              const face = FACES[f];
+              const nb = getBlock(x + face.dir[0], y + face.dir[1], z + face.dir[2]);
+              const hide = (nb === b) || (nb !== BLOCK.AIR && nb !== BLOCK.STAINED_GLASS && nb !== BLOCK.MOON_WATER);
+              if (hide) continue;
+
+              const base = bucket.pos.length / 3;
+              for (let c = 0; c < 4; c++) {
+                bucket.pos.push(x + face.corners[c][0], y + face.corners[c][1], z + face.corners[c][2]);
+                bucket.norm.push(face.norm[0], face.norm[1], face.norm[2]);
+              }
+              bucket.uv.push(0,0, 1,0, 1,1, 0,1);
+              bucket.idx.push(base, base+1, base+2, base, base+2, base+3);
+            }
+          }
+        }
+      }
+
+      for (const bId in buckets) {
+        const d = buckets[bId];
+        if (!d.pos.length) continue;
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(d.pos, 3));
+        geo.setAttribute('normal', new THREE.Float32BufferAttribute(d.norm, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(d.uv, 2));
+        geo.setIndex(d.idx);
+        worldMeshGroup.add(new THREE.Mesh(geo, blockMaterials[bId]));
+      }
+      scene.add(worldMeshGroup);
+    }
+
+    // =========================================================================
+    // 7. 6 CUSTOM MULTI-MESH 3D VOXEL FURNITURE PIECES
+    // =========================================================================
+    function createFurnitureMesh(furnId) {
+      const g = new THREE.Group();
+      const oakMat = new THREE.MeshLambertMaterial({ color: 0x7c533c });
+      const velvetMat = new THREE.MeshLambertMaterial({ color: 0xc0264c });
+      const pillowMat = new THREE.MeshLambertMaterial({ color: 0xf5f3ff });
+      const ironMat = new THREE.MeshLambertMaterial({ color: 0x4b4661 });
+      const stoneMat = new THREE.MeshLambertMaterial({ color: 0x6b728c });
+      const amberGlow = new THREE.MeshBasicMaterial({ color: 0xffc857 });
+      const emberGlow = new THREE.MeshBasicMaterial({ color: 0xff7b36 });
+      let light = null;
+
+      const box = (w, h, d, mat, x, y, z) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+        m.position.set(x, y, z);
+        g.add(m);
+        return m;
+      };
+
+      if (furnId === 'bed') {
+        box(0.92, 0.2, 0.96, oakMat, 0.5, 0.14, 0.5);
+        box(0.84, 0.18, 0.86, velvetMat, 0.5, 0.33, 0.5);
+        box(0.94, 0.66, 0.12, oakMat, 0.5, 0.38, 0.08);
+        box(0.62, 0.13, 0.25, pillowMat, 0.5, 0.47, 0.26);
+      } else if (furnId === 'table') {
+        box(0.94, 0.1, 0.94, oakMat, 0.5, 0.72, 0.5);
+        box(0.11, 0.68, 0.11, oakMat, 0.14, 0.34, 0.14);
+        box(0.11, 0.68, 0.11, oakMat, 0.86, 0.34, 0.14);
+        box(0.11, 0.68, 0.11, oakMat, 0.14, 0.34, 0.86);
+        box(0.11, 0.68, 0.11, oakMat, 0.86, 0.34, 0.86);
+      } else if (furnId === 'chair') {
+        box(0.68, 0.09, 0.68, oakMat, 0.5, 0.45, 0.5);
+        box(0.68, 0.56, 0.1, oakMat, 0.5, 0.73, 0.22);
+        box(0.56, 0.05, 0.56, velvetMat, 0.5, 0.51, 0.5);
+        box(0.09, 0.43, 0.09, oakMat, 0.24, 0.22, 0.24);
+        box(0.09, 0.43, 0.09, oakMat, 0.76, 0.22, 0.24);
+        box(0.09, 0.43, 0.09, oakMat, 0.24, 0.22, 0.76);
+        box(0.09, 0.43, 0.09, oakMat, 0.76, 0.22, 0.76);
+      } else if (furnId === 'lantern') {
+        box(0.16, 0.48, 0.16, ironMat, 0.5, 0.24, 0.5);
+        box(0.34, 0.36, 0.34, amberGlow, 0.5, 0.64, 0.5);
+        box(0.42, 0.09, 0.42, ironMat, 0.5, 0.86, 0.5);
+        if (flickeringLights.length < 12) {
+          light = new THREE.PointLight(0xffb84d, 1.9, 14);
+          light.position.set(0.5, 0.75, 0.5);
+          g.add(light);
+          flickeringLights.push({ light, base: 1.9, phase: Math.random() * 10 });
+        }
+      } else if (furnId === 'bookshelf') {
+        box(0.96, 0.96, 0.44, oakMat, 0.5, 0.48, 0.24);
+        const bookPalette = [0xf43f5e, 0x8b5cf6, 0x38bdf8, 0xfbbf24, 0x34d399];
+        for (let row = 0; row < 2; row++) {
+          for (let i = 0; i < 5; i++) {
+            const bm = new THREE.MeshLambertMaterial({ color: bookPalette[(row * 3 + i) % bookPalette.length] });
+            box(0.13, 0.32, 0.15, bm, 0.18 + i * 0.16, 0.26 + row * 0.44, 0.46);
+          }
+        }
+      } else if (furnId === 'hearth') {
+        box(0.96, 0.05, 0.96, velvetMat, 0.5, 0.025, 0.5);
+        box(0.86, 0.68, 0.52, stoneMat, 0.5, 0.34, 0.3);
+        box(0.48, 0.36, 0.34, emberGlow, 0.5, 0.24, 0.44);
+        if (flickeringLights.length < 12) {
+          light = new THREE.PointLight(0xff7833, 2.2, 16);
+          light.position.set(0.5, 0.58, 0.58);
+          g.add(light);
+          flickeringLights.push({ light, base: 2.2, phase: Math.random() * 10 });
+        }
+      }
+      return { mesh: g, light };
+    }
+
+    function placeFurniture(x, y, z, furnId) {
+      if (!inBounds(x, y, z)) return false;
+      const key = `${x},${y},${z}`;
+      if (furnitureMap.has(key) || getBlock(x, y, z) !== BLOCK.AIR) return false;
+      const { mesh, light } = createFurnitureMesh(furnId);
+      mesh.position.set(x, y, z);
+      scene.add(mesh);
+      furnitureMap.set(key, { x, y, z, furnId, mesh, light });
+      return true;
+    }
+
+    function removeFurniture(x, y, z) {
+      const key = `${x},${y},${z}`;
+      const entry = furnitureMap.get(key);
+      if (!entry) return false;
+      scene.remove(entry.mesh);
+      if (entry.light) flickeringLights = flickeringLights.filter(f => f.light !== entry.light);
+      furnitureMap.delete(key);
+      return true;
+    }
+
+    function clearFurniture() {
+      for (const entry of furnitureMap.values()) scene.remove(entry.mesh);
+      furnitureMap.clear();
+      flickeringLights = [];
+    }
+
+    // =========================================================================
+    // 8. MONSTER PUPPIES (HOSTILE & TAMEABLE ALLIES)
+    // =========================================================================
+    function createPuppyMesh(isAlly) {
+      const g = new THREE.Group();
+      const furMat = new THREE.MeshLambertMaterial({ color: isAlly ? 0x4c4478 : 0x3b2d4d });
+      const eyeMat = new THREE.MeshBasicMaterial({ color: isAlly ? 0x22d3ee : 0xff2a55 });
+      const collarMat = new THREE.MeshBasicMaterial({ color: isAlly ? 0x22d3ee : 0xf43f5e });
+      const fangMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+      const add = (w, h, d, mat, x, y, z) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+        m.position.set(x, y, z);
+        g.add(m);
+        return m;
+      };
+
+      add(0.54, 0.38, 0.78, furMat, 0, 0.42, 0);
+      add(0.46, 0.42, 0.46, furMat, 0, 0.62, 0.46);
+      add(0.24, 0.16, 0.22, furMat, 0, 0.52, 0.72);
+      add(0.05, 0.09, 0.05, fangMat, -0.07, 0.43, 0.78);
+      add(0.05, 0.09, 0.05, fangMat,  0.07, 0.43, 0.78);
+      const eyeL = add(0.09, 0.09, 0.05, eyeMat, -0.12, 0.68, 0.68);
+      const eyeR = add(0.09, 0.09, 0.05, eyeMat,  0.12, 0.68, 0.68);
+      add(0.12, 0.2, 0.1, furMat, -0.17, 0.88, 0.42);
+      add(0.12, 0.2, 0.1, furMat,  0.17, 0.88, 0.42);
+      const collar = add(0.48, 0.1, 0.16, collarMat, 0, 0.54, 0.26);
+      const tail = add(0.1, 0.1, 0.34, furMat, 0, 0.56, -0.48);
+      tail.rotation.x = 0.45;
+
+      const legs = [
+        add(0.14, 0.28, 0.14, furMat, -0.18, 0.14,  0.26),
+        add(0.14, 0.28, 0.14, furMat,  0.18, 0.14,  0.26),
+        add(0.14, 0.28, 0.14, furMat, -0.18, 0.14, -0.26),
+        add(0.14, 0.28, 0.14, furMat,  0.18, 0.14, -0.26)
+      ];
+
+      return { group: g, eyeL, eyeR, collar, tail, legs, furMat };
+    }
+
+    function spawnMonsterPuppy(isAlly = false, customPos = null) {
+      let px, pz;
+      if (customPos) {
+        px = customPos.x; pz = customPos.z;
+      } else {
+        for (let tries = 0; tries < 24; tries++) {
+          px = 3 + Math.random() * (WORLD_X - 6);
+          pz = 3 + Math.random() * (WORLD_Z - 6);
+          // Never spawn right next to the player
+          if (Math.hypot(px - player.pos.x, pz - player.pos.z) > 12) break;
+        }
+      }
+      const py = customPos ? customPos.y : getSurfaceY(px, pz);
+      const parts = createPuppyMesh(isAlly);
+      parts.group.position.set(px, py, pz);
+      scene.add(parts.group);
+
+      const cfg = DIFFICULTY_CFG[currentDifficulty];
+      const m = {
+        pos: new THREE.Vector3(px, py, pz),
+        vel: new THREE.Vector3(0, 0, 0),
+        yaw: Math.random() * Math.PI * 2,
+        hp: isAlly ? 6 : cfg.puppyHp,
+        isAlly,
+        attackCooldown: 0,
+        wanderTimer: Math.random() * 3,
+        walkPhase: Math.random() * 6,
+        parts
+      };
+      monsters.push(m);
+      return m;
+    }
+
+    function clearMonsters() {
+      for (const m of monsters) scene.remove(m.parts.group);
+      monsters = [];
+    }
+
+    function tameMonster(m) {
+      if (m.isAlly) {
+        showStatus('🐺 Already your loyal ally!');
+        return;
+      }
+      m.isAlly = true;
+      m.hp = 6;
+      m.parts.eyeL.material.color.setHex(0x22d3ee);
+      m.parts.eyeR.material.color.setHex(0x22d3ee);
+      m.parts.collar.material.color.setHex(0x22d3ee);
+      m.parts.furMat.color.setHex(0x4c4478);
+      AudioSFX.tame();
+      spawnBurst(m.pos.clone().add(new THREE.Vector3(0, 0.7, 0)), 0x22d3ee, 14);
+      spawnBurst(m.pos.clone().add(new THREE.Vector3(0, 0.85, 0)), 0xf472b6, 8);
+      showStatus('🐺 Monster Puppy TAMED! It will follow and protect you!');
+      updateHUD();
+    }
+
+    function damageMonster(m, dmg, knockDir) {
+      m.hp -= dmg;
+      m.vel.x += knockDir.x * 6.0;
+      m.vel.z += knockDir.z * 6.0;
+      m.vel.y = 3.4;
+      spawnBurst(m.pos.clone().add(new THREE.Vector3(0, 0.5, 0)), 0xfb7185, 10);
+
+      if (m.hp <= 0) {
+        scene.remove(m.parts.group);
+        monsters = monsters.filter(x => x !== m);
+        AudioSFX.defeatPuppy();
+        spawnBurst(m.pos.clone().add(new THREE.Vector3(0, 0.5, 0)), 0xfbbf24, 16);
+        if (!m.isAlly) {
+          player.meat += 1;
+          showStatus('⚔️ Defeated Monster Puppy! +1 🥩 Monster Meat (Press E to eat)');
+          updateHUD();
+        }
+      } else {
+        AudioSFX.hitPuppy();
+      }
+    }
+
+    function updateMonsters(dt) {
+      const cfg = DIFFICULTY_CFG[currentDifficulty];
+      if (graceTimer > 0) graceTimer = Math.max(0, graceTimer - dt);
+
+      // Maintain fair hostile cap
+      const hostiles = monsters.filter(m => !m.isAlly);
+      if (graceTimer <= 0 && hostiles.length < cfg.maxHostiles && Math.random() < dt * cfg.spawnInterval) {
+        spawnMonsterPuppy(false);
+      }
+
+      for (const m of monsters) {
+        m.attackCooldown = Math.max(0, m.attackCooldown - dt);
+        let targetPos = null;
+        let targetMonster = null;
+        let speed = 1.6;
+
+        if (m.isAlly) {
+          // Chase nearest hostile within 14 blocks
+          let bestDist = 14;
+          for (const h of monsters) {
+            if (h.isAlly) continue;
+            const d = m.pos.distanceTo(h.pos);
+            if (d < bestDist) { bestDist = d; targetMonster = h; }
+          }
+          if (targetMonster) {
+            targetPos = targetMonster.pos;
+            speed = 4.6;
+          } else {
+            const distP = m.pos.distanceTo(player.pos);
+            if (distP > 3.2) {
+              targetPos = player.pos;
+              speed = distP > 9 ? 5.8 : 3.6;
+            }
+          }
+        } else {
+          // Hostile puppy: respects 10s grace period at game start
+          const distP = m.pos.distanceTo(player.pos);
+          if (graceTimer <= 0 && distP < cfg.aggroRange) {
+            targetPos = player.pos;
+            speed = cfg.puppySpeed;
+          } else {
+            m.wanderTimer -= dt;
+            if (m.wanderTimer <= 0) {
+              m.yaw = Math.random() * Math.PI * 2;
+              m.wanderTimer = 2.5 + Math.random() * 3;
+            }
+          }
+        }
+
+        let moveX = 0, moveZ = 0;
+        if (targetPos) {
+          const dx = targetPos.x - m.pos.x;
+          const dz = targetPos.z - m.pos.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist > 0.01) {
+            m.yaw = Math.atan2(dx, dz);
+            if (dist > 1.2) {
+              moveX = (dx / dist) * speed;
+              moveZ = (dz / dist) * speed;
+            }
+          }
+          if (!m.isAlly && graceTimer <= 0 && dist < 1.45 && Math.abs(player.pos.y - m.pos.y) < 2.0 && m.attackCooldown <= 0) {
+            hurtPlayer(m.pos);
+            m.attackCooldown = cfg.attackCooldown;
+          } else if (m.isAlly && targetMonster && dist < 1.55 && m.attackCooldown <= 0) {
+            const kd = targetMonster.pos.clone().sub(m.pos).normalize();
+            damageMonster(targetMonster, 1, kd);
+            m.attackCooldown = 0.8;
+          }
+        } else {
+          moveX = Math.sin(m.yaw) * 0.9;
+          moveZ = Math.cos(m.yaw) * 0.9;
+        }
+
+        m.vel.x += (moveX - m.vel.x) * Math.min(1, dt * 8);
+        m.vel.z += (moveZ - m.vel.z) * Math.min(1, dt * 8);
+        m.vel.y -= 18 * dt;
+
+        const nextX = m.pos.x + m.vel.x * dt;
+        const nextZ = m.pos.z + m.vel.z * dt;
+        const curY = Math.floor(m.pos.y);
+
+        if (nextX > 1 && nextX < WORLD_X - 1 && !isSolid(Math.floor(nextX), curY, Math.floor(m.pos.z))) {
+          m.pos.x = nextX;
+        } else if (!isSolid(Math.floor(nextX), curY + 1, Math.floor(m.pos.z))) {
+          m.vel.y = 5.4;
+        }
+
+        if (nextZ > 1 && nextZ < WORLD_Z - 1 && !isSolid(Math.floor(m.pos.x), curY, Math.floor(nextZ))) {
+          m.pos.z = nextZ;
+        } else if (!isSolid(Math.floor(m.pos.x), curY + 1, Math.floor(nextZ))) {
+          m.vel.y = 5.4;
+        }
+
+        m.pos.y += m.vel.y * dt;
+        const groundY = getSurfaceY(m.pos.x, m.pos.z);
+        if (m.pos.y < groundY) {
+          m.pos.y = groundY;
+          m.vel.y = 0;
+        }
+
+        m.parts.group.position.copy(m.pos);
+        m.parts.group.rotation.y = m.yaw;
+        m.walkPhase += dt * (Math.hypot(m.vel.x, m.vel.z) * 3.0 + 1);
+        const swing = Math.sin(m.walkPhase) * 0.45;
+        m.parts.legs[0].rotation.x = swing;
+        m.parts.legs[1].rotation.x = -swing;
+        m.parts.legs[2].rotation.x = -swing;
+        m.parts.legs[3].rotation.x = swing;
+        m.parts.tail.rotation.z = Math.sin(m.walkPhase * 2.0) * (m.isAlly ? 0.6 : 0.28);
+      }
+    }
+
+    // =========================================================================
+    // 9. PLAYER SURVIVAL (5 LIVES, 1.8s INVULNERABILITY, EAT MEAT)
+    // =========================================================================
+    function hurtPlayer(sourcePos) {
+      if (player.invulnTimer > 0 || !gameActive) return;
+      player.lives = Math.max(0, player.lives - 1);
+      player.invulnTimer = 1.8; // Generous 1.8s invulnerability frames
+
+      // Gentle knockback away from puppy
+      const kb = player.pos.clone().sub(sourcePos);
+      kb.y = 0;
+      if (kb.lengthSq() > 0.001) kb.normalize();
+      player.vel.x = kb.x * 7.2;
+      player.vel.z = kb.z * 7.2;
+      player.vel.y = 4.0;
+
+      AudioSFX.hurt();
+      const vig = document.getElementById('damageVignette');
+      vig.style.opacity = '1';
+      setTimeout(() => { vig.style.opacity = '0'; }, 260);
+
+      updateHUD();
+      if (player.lives <= 0) {
+        triggerGameOver();
+      } else {
+        showStatus(`Ouch! ${player.lives}/${MAX_LIVES} lives left. Press E to eat 🥩 or T to tame!`);
+      }
+    }
+
+    function eatMonsterMeat() {
+      if (!gameActive) return;
+      if (player.meat <= 0) {
+        showStatus('No 🥩 Monster Meat! Defeat a Monster Puppy to get some.');
+        return;
+      }
+      if (player.lives >= MAX_LIVES) {
+        showStatus('❤️ You already have all 5 lives!');
+        return;
+      }
+      player.meat -= 1;
+      player.lives = Math.min(MAX_LIVES, player.lives + 1);
+      AudioSFX.eat();
+      const hv = document.getElementById('healVignette');
+      hv.style.opacity = '1';
+      setTimeout(() => { hv.style.opacity = '0'; }, 300);
+      showStatus(`🍖 Ate Monster Meat! Restored +1 ❤️ (${player.lives}/${MAX_LIVES})`);
+      updateHUD();
+    }
+
+    function triggerGameOver() {
+      gameActive = false;
+      if (document.pointerLockElement) document.exitPointerLock();
+      document.getElementById('gameOverDialog').showModal();
+    }
+
+    function respawnPlayer() {
+      document.getElementById('gameOverDialog').close();
+      player.lives = MAX_LIVES;
+      player.meat = Math.max(2, player.meat);
+      player.invulnTimer = 2.5;
+      graceTimer = 6.0;
+      const sy = Math.max(WATER_LEVEL + 1.5, getSurfaceY(20.5, 23.5) + 0.5);
+      player.pos.set(20.5, sy, 23.5);
+      player.vel.set(0, 0, 0);
+      gameActive = true;
+      updateHUD();
+      showStatus('❤️ Respawned safely with 5 lives!');
+    }
+
+    // =========================================================================
+    // 10. PARTICLES & LIGHTING MODE ENGINE
+    // =========================================================================
+    function spawnBurst(origin, colorHex, count = 10) {
+      const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+      const geo = new THREE.BoxGeometry(0.12, 0.12, 0.12);
+      for (let i = 0; i < count; i++) {
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.copy(origin);
+        scene.add(mesh);
+        particles.push({
+          mesh,
+          vel: new THREE.Vector3((Math.random() - 0.5) * 4.5, 2 + Math.random() * 3.8, (Math.random() - 0.5) * 4.5),
+          life: 0.45 + Math.random() * 0.35
+        });
+      }
+    }
+
+    function updateParticles(dt) {
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life -= dt;
+        p.vel.y -= 11 * dt;
+        p.mesh.position.addScaledVector(p.vel, dt);
+        p.mesh.scale.setScalar(Math.max(0.01, p.life * 1.4));
+        if (p.life <= 0) {
+          scene.remove(p.mesh);
+          particles.splice(i, 1);
+        }
+      }
+      if (fireflyParticles) {
+        const pos = fireflyParticles.geometry.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          let y = pos.getY(i) + Math.sin(clock.elapsedTime * 1.3 + i) * dt * 0.35;
+          let x = pos.getX(i) + Math.cos(clock.elapsedTime * 0.8 + i) * dt * 0.25;
+          pos.setXYZ(i, x, y, pos.getZ(i));
+        }
+        pos.needsUpdate = true;
+      }
+    }
+
+    function applyLightingMode(mode) {
+      currentLighting = mode;
+      if (mode === 'bright') {
+        scene.background = new THREE.Color(0x4a4278);
+        scene.fog = new THREE.Fog(0x4a4278, 36, 95);
+        hemiLight.intensity = 1.35;
+        moonDirLight.intensity = 1.2;
+        ambientLight.intensity = 0.8;
+      } else {
+        // Moody luminous twilight (default, clearly visible)
+        scene.background = new THREE.Color(0x342c59);
+        scene.fog = new THREE.Fog(0x342c59, 28, 82);
+        hemiLight.intensity = 1.05;
+        moonDirLight.intensity = 0.95;
+        ambientLight.intensity = 0.55;
+      }
+      document.querySelectorAll('.light-opt').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.light === mode);
+      });
+    }
+
+    function applyDifficulty(diff) {
+      currentDifficulty = diff;
+      document.querySelectorAll('.diff-opt').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.diff === diff);
+      });
+    }
+
+    // =========================================================================
+    // 11. RAYCASTING (GENEROUS MELEE & TAMING CONE)
+    // =========================================================================
+    function getLookDir() {
+      const dir = new THREE.Vector3(0, 0, -1);
+      dir.applyEuler(new THREE.Euler(player.pitch, player.yaw, 0, 'YXZ'));
+      return dir.normalize();
+    }
+
+    function raycastMonster(maxDist = 6.2, coneRadiusSq = 0.72) {
+      const origin = camera.position;
+      const dir = getLookDir();
+      let best = null;
+      let bestT = maxDist;
+      for (const m of monsters) {
+        const center = m.pos.clone().add(new THREE.Vector3(0, 0.5, 0));
+        const toM = center.sub(origin);
+        const t = toM.dot(dir);
+        if (t < 0 || t > bestT) continue;
+        const perpSq = toM.lengthSq() - t * t;
+        if (perpSq < coneRadiusSq) {
+          bestT = t;
+          best = m;
+        }
+      }
+      return best;
+    }
+
+    function raycastVoxel(maxDist = 6.5) {
+      const origin = camera.position.clone();
+      const dir = getLookDir();
+      const step = 0.08;
+      let prevX = Math.floor(origin.x), prevY = Math.floor(origin.y), prevZ = Math.floor(origin.z);
+
+      for (let d = 0.2; d <= maxDist; d += step) {
+        const p = origin.clone().addScaledVector(dir, d);
+        const x = Math.floor(p.x), y = Math.floor(p.y), z = Math.floor(p.z);
+        if (!inBounds(x, y, z)) continue;
+        if (furnitureMap.has(`${x},${y},${z}`)) {
+          return { hit: true, isFurn: true, x, y, z, px: prevX, py: prevY, pz: prevZ };
+        }
+        if (isSolid(x, y, z)) {
+          return { hit: true, isFurn: false, x, y, z, px: prevX, py: prevY, pz: prevZ };
+        }
+        prevX = x; prevY = y; prevZ = z;
+      }
+      return { hit: false };
+    }
+
+    function performPrimaryAction() {
+      if (!gameActive) return;
+      const m = raycastMonster(6.2, 0.75);
+      if (m) {
+        if (m.isAlly) {
+          showStatus('🐺 That is your loyal Ally Puppy!');
+          return;
+        }
+        damageMonster(m, 1, getLookDir());
+        return;
+      }
+      const hit = raycastVoxel(6.5);
+      if (hit.hit) {
+        if (hit.isFurn) {
+          removeFurniture(hit.x, hit.y, hit.z);
+          AudioSFX.mine();
+          spawnBurst(new THREE.Vector3(hit.x + 0.5, hit.y + 0.5, hit.z + 0.5), 0xfbbf24, 8);
+        } else if (hit.y > 0) {
+          setBlock(hit.x, hit.y, hit.z, BLOCK.AIR);
+          rebuildWorldMesh();
+          AudioSFX.mine();
+          spawnBurst(new THREE.Vector3(hit.x + 0.5, hit.y + 0.5, hit.z + 0.5), 0xa78bfa, 8);
+        }
+      }
+    }
+
+    function performPlaceAction() {
+      if (!gameActive) return;
+      const hit = raycastVoxel(6.5);
+      if (!hit.hit) return;
+      const { px, py, pz } = hit;
+      if (!inBounds(px, py, pz)) return;
+      if (Math.floor(player.pos.x) === px && Math.floor(player.pos.z) === pz &&
+          (Math.floor(player.pos.y) === py || Math.floor(player.pos.y + 1) === py)) {
+        return;
+      }
+
+      const item = HOTBAR_ITEMS[selectedSlot];
+      if (item.type === 'block') {
+        if (furnitureMap.has(`${px},${py},${pz}`)) return;
+        setBlock(px, py, pz, item.blockId);
+        rebuildWorldMesh();
+        AudioSFX.place();
+      } else if (item.type === 'furn') {
+        if (placeFurniture(px, py, pz, item.furnId)) {
+          AudioSFX.place();
+          showStatus(`Placed ${item.icon} ${item.name}!`);
+        }
+      }
+    }
+
+    function performTameAction() {
+      if (!gameActive) return;
+      const m = raycastMonster(7.5, 1.35); // Generous range & aim cone
+      if (!m) {
+        showStatus('Look near a Monster Puppy and press T to tame it!');
+        return;
+      }
+      tameMonster(m);
+    }
+
+    // =========================================================================
+    // 12. PLAYER PHYSICS & MOVEMENT
+    // =========================================================================
+    function updatePlayer(dt) {
+      player.invulnTimer = Math.max(0, player.invulnTimer - dt);
+
+      const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+      const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+      const move = new THREE.Vector3();
+
+      if (keys['KeyW'] || keys['ArrowUp']) move.add(forward);
+      if (keys['KeyS'] || keys['ArrowDown']) move.sub(forward);
+      if (keys['KeyD'] || keys['ArrowRight']) move.add(right);
+      if (keys['KeyA'] || keys['ArrowLeft']) move.sub(right);
+
+      if (Math.abs(joyVec.x) > 0.08 || Math.abs(joyVec.y) > 0.08) {
+        move.addScaledVector(right, joyVec.x);
+        move.addScaledVector(forward, -joyVec.y);
+      }
+
+      if (move.lengthSq() > 0) move.normalize();
+      const speed = player.flying ? 10.0 : 6.2; // Faster than puppies so player can outrun easily
+
+      player.vel.x += (move.x * speed - player.vel.x) * Math.min(1, dt * 12);
+      player.vel.z += (move.z * speed - player.vel.z) * Math.min(1, dt * 12);
+
+      if (player.flying) {
+        let vy = 0;
+        if (keys['Space']) vy += 6.5;
+        if (keys['ShiftLeft'] || keys['ShiftRight']) vy -= 6.5;
+        player.vel.y += (vy - player.vel.y) * Math.min(1, dt * 10);
+      } else {
+        player.vel.y -= 20 * dt;
+        if (keys['Space'] && player.onGround) {
+          player.vel.y = 7.5;
+          player.onGround = false;
+        }
+      }
+
+      const radius = 0.28;
+      const collidesAt = (px, py, pz) => {
+        const minX = Math.floor(px - radius), maxX = Math.floor(px + radius);
+        const minZ = Math.floor(pz - radius), maxZ = Math.floor(pz + radius);
+        const minY = Math.floor(py), maxY = Math.floor(py + 1.65);
+        for (let y = minY; y <= maxY; y++) {
+          for (let z = minZ; z <= maxZ; z++) {
+            for (let x = minX; x <= maxX; x++) {
+              if (isSolid(x, y, z)) return true;
+            }
+          }
+        }
+        return false;
+      };
+
+      const nx = Math.max(1, Math.min(WORLD_X - 1, player.pos.x + player.vel.x * dt));
+      if (!collidesAt(nx, player.pos.y, player.pos.z)) player.pos.x = nx;
+      else player.vel.x = 0;
+
+      const nz = Math.max(1, Math.min(WORLD_Z - 1, player.pos.z + player.vel.z * dt));
+      if (!collidesAt(player.pos.x, player.pos.y, nz)) player.pos.z = nz;
+      else player.vel.z = 0;
+
+      const ny = player.pos.y + player.vel.y * dt;
+      if (!collidesAt(player.pos.x, ny, player.pos.z)) {
+        player.pos.y = ny;
+        player.onGround = false;
+      } else {
+        if (player.vel.y < 0) player.onGround = true;
+        player.vel.y = 0;
+      }
+
+      if (player.pos.y < 1) {
+        player.pos.y = getSurfaceY(player.pos.x, player.pos.z) + 1;
+        player.vel.y = 0;
+      }
+
+      camera.position.set(player.pos.x, player.pos.y + 1.55, player.pos.z);
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = player.yaw;
+      camera.rotation.x = player.pitch;
+    }
+
+    // =========================================================================
+    // 13. SAVE / LOAD WORLD (LOCALSTORAGE)
+    // =========================================================================
+    function saveWorld() {
+      try {
+        const payload = {
+          biome: currentBiome,
+          difficulty: currentDifficulty,
+          lighting: currentLighting,
+          world: Array.from(worldData),
+          furniture: Array.from(furnitureMap.values()).map(f => ({ x: f.x, y: f.y, z: f.z, furnId: f.furnId })),
+          player: {
+            x: player.pos.x, y: player.pos.y, z: player.pos.z,
+            yaw: player.yaw, pitch: player.pitch,
+            lives: player.lives, meat: player.meat
+          },
+          allies: monsters.filter(m => m.isAlly).map(m => ({ x: m.pos.x, y: m.pos.y, z: m.pos.z }))
+        };
+        localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
+        showStatus('💾 World saved!');
+      } catch (e) {
+        showStatus('⚠️ Could not save world.');
+      }
+    }
+
+    function loadSavedWorld() {
+      try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (!raw) return false;
+        const data = JSON.parse(raw);
+        currentBiome = data.biome || 'twilight_valley';
+        applyDifficulty(data.difficulty || 'balanced');
+        applyLightingMode(data.lighting || 'twilight');
+        worldData = new Uint8Array(data.world);
+        clearFurniture();
+        clearMonsters();
+        (data.furniture || []).forEach(f => placeFurniture(f.x, f.y, f.z, f.furnId));
+        rebuildWorldMesh();
+
+        player.pos.set(data.player.x, data.player.y, data.player.z);
+        player.yaw = data.player.yaw || 0;
+        player.pitch = data.player.pitch || 0;
+        player.lives = data.player.lives ?? MAX_LIVES;
+        player.meat = data.player.meat ?? 2;
+        graceTimer = 5.0;
+
+        (data.allies || []).forEach(a => spawnMonsterPuppy(true, a));
+        for (let i = 0; i < 4; i++) spawnMonsterPuppy(false);
+        updateHUD();
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    // =========================================================================
+    // 14. HUD, HOTBAR & CROSSHAIR
+    // =========================================================================
+    function buildHotbar() {
+      const nav = document.getElementById('hotbarNav');
+      nav.innerHTML = '';
+      HOTBAR_ITEMS.forEach((item, i) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'hotbar-slot' + (item.type === 'furn' ? ' furniture-slot' : '') + (i === selectedSlot ? ' selected' : '');
+        btn.setAttribute('aria-label', `${item.name} (Key ${item.key})`);
+        btn.innerHTML = `<span class="slot-key">${item.key}</span><span class="slot-icon">${item.icon}</span><span class="slot-name">${item.name}</span>`;
+        btn.addEventListener('click', () => selectHotbar(i));
+        nav.appendChild(btn);
+      });
+    }
+
+    function selectHotbar(i) {
+      selectedSlot = (i + HOTBAR_ITEMS.length) % HOTBAR_ITEMS.length;
+      document.querySelectorAll('.hotbar-slot').forEach((el, idx) => {
+        el.classList.toggle('selected', idx === selectedSlot);
+      });
+    }
+
+    function updateHUD() {
+      const hearts = '❤️'.repeat(player.lives) + '🤍'.repeat(MAX_LIVES - player.lives);
+      document.getElementById('livesBar').textContent = hearts;
+      document.getElementById('meatCount').textContent = player.meat;
+      document.getElementById('allyCount').textContent = monsters.filter(m => m.isAlly).length;
+      document.getElementById('btnFly').classList.toggle('active', player.flying);
+    }
+
+    function showStatus(msg) {
+      const el = document.getElementById('statusBanner');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(statusTimeout);
+      statusTimeout = setTimeout(() => el.classList.remove('show'), 2800);
+    }
+
+    function updateCrosshairTarget() {
+      const ch = document.getElementById('crosshair');
+      const lbl = document.getElementById('targetLabel');
+      const m = raycastMonster(6.8, 0.85);
+      if (m) {
+        ch.className = m.isAlly ? 'target-ally' : 'target-hostile';
+        lbl.textContent = m.isAlly
+          ? `🐺 Ally Puppy (${m.hp} HP)`
+          : `🐾 Monster Puppy (${m.hp} HP) — Click Attack / T Tame`;
+        lbl.style.opacity = '1';
+        highlightMesh.visible = false;
+        return;
+      }
+      ch.className = '';
+      lbl.style.opacity = '0';
+
+      const hit = raycastVoxel(6.5);
+      if (hit.hit) {
+        highlightMesh.visible = true;
+        highlightMesh.position.set(hit.x + 0.5, hit.y + 0.5, hit.z + 0.5);
+      } else {
+        highlightMesh.visible = false;
+      }
+    }
+
+    // =========================================================================
+    // 15. SCENE INITIALIZATION & INPUT BINDING
+    // =========================================================================
+    function initScene() {
+      scene = new THREE.Scene();
+      camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 140);
+
+      const canvas = document.getElementById('gameCanvas');
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+      // Luminous, readable twilight lighting
+      hemiLight = new THREE.HemisphereLight(0xb5c0f5, 0x544d66, 1.05);
+      scene.add(hemiLight);
+
+      moonDirLight = new THREE.DirectionalLight(0xe0e7ff, 0.95);
+      moonDirLight.position.set(-24, 38, -20);
+      scene.add(moonDirLight);
+
+      ambientLight = new THREE.AmbientLight(0x8b82b8, 0.55);
+      scene.add(ambientLight);
+
+      // Glowing Silver-Lavender Moon
+      const moon = new THREE.Mesh(
+        new THREE.SphereGeometry(5.2, 20, 20),
+        new THREE.MeshBasicMaterial({ color: 0xede9fe })
+      );
+      moon.position.set(-38, 46, -44);
+      scene.add(moon);
+
+      // Subtle Starfield
+      const starCount = 160;
+      const starPos = new Float32Array(starCount * 3);
+      for (let i = 0; i < starCount; i++) {
+        starPos[i * 3] = (Math.random() - 0.5) * 160 + WORLD_X / 2;
+        starPos[i * 3 + 1] = 28 + Math.random() * 45;
+        starPos[i * 3 + 2] = (Math.random() - 0.5) * 160 + WORLD_Z / 2;
+      }
+      const starGeo = new THREE.BufferGeometry();
+      starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+      scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xe0e7ff, size: 0.45, transparent: true, opacity: 0.85 })));
+
+      // Soft Twilight Fireflies
+      const ffCount = 90;
+      const ffPos = new Float32Array(ffCount * 3);
+      for (let i = 0; i < ffCount; i++) {
+        ffPos[i * 3] = Math.random() * WORLD_X;
+        ffPos[i * 3 + 1] = 5 + Math.random() * 10;
+        ffPos[i * 3 + 2] = Math.random() * WORLD_Z;
+      }
+      const ffGeo = new THREE.BufferGeometry();
+      ffGeo.setAttribute('position', new THREE.BufferAttribute(ffPos, 3));
+      fireflyParticles = new THREE.Points(ffGeo, new THREE.PointsMaterial({ color: 0xfde68a, size: 0.16, transparent: true, opacity: 0.8 }));
+      scene.add(fireflyParticles);
+
+      // Voxel Selection Wireframe
+      const hlGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.02, 1.02, 1.02));
+      highlightMesh = new THREE.LineSegments(hlGeo, new THREE.LineBasicMaterial({ color: 0xfde68a }));
+      highlightMesh.visible = false;
+      scene.add(highlightMesh);
+
+      blockMaterials = createBlockMaterials();
+      applyLightingMode('twilight');
+      clock = new THREE.Clock();
+    }
+
+    function bindControls() {
+      const canvas = document.getElementById('gameCanvas');
+
+      window.addEventListener('keydown', e => {
+        keys[e.code] = true;
+        if (!gameActive) return;
+
+        if (e.code === 'Space') {
+          const now = performance.now();
+          if (now - player.lastSpaceTime < 280) {
+            player.flying = !player.flying;
+            updateHUD();
+            showStatus(player.flying ? '🦇 Flight Mode ON' : '🦇 Flight Mode OFF');
+          }
+          player.lastSpaceTime = now;
+        }
+        if (e.code === 'KeyV') {
+          player.flying = !player.flying;
+          updateHUD();
+          showStatus(player.flying ? '🦇 Flight Mode ON' : '🦇 Flight Mode OFF');
+        }
+        if (e.code === 'KeyE') eatMonsterMeat();
+        if (e.code === 'KeyT') performTameAction();
+        if (e.code === 'Escape' || e.code === 'KeyP') openPause();
+
+        // 12-Slot Hotbar Keys: 1-9, 0, -, =
+        if (e.code.startsWith('Digit')) {
+          const n = parseInt(e.code.slice(5), 10);
+          selectHotbar(n === 0 ? 9 : n - 1);
+        } else if (e.code === 'Minus') {
+          selectHotbar(10);
+        } else if (e.code === 'Equal') {
+          selectHotbar(11);
+        }
+      });
+
+      window.addEventListener('keyup', e => { keys[e.code] = false; });
+      window.addEventListener('wheel', e => {
+        if (!gameActive) return;
+        selectHotbar(selectedSlot + (e.deltaY > 0 ? 1 : -1));
+      }, { passive: true });
+
+      document.addEventListener('pointerlockchange', () => {
+        isPointerLocked = (document.pointerLockElement === canvas);
+      });
+
+      // Mouse Look (Pointer Lock + Click-and-Drag Fallback) & Actions
+      let dragMoved = false;
+      canvas.addEventListener('mousedown', e => {
+        if (!gameActive) return;
+        AudioSFX.init();
+        if (!isPointerLocked && !isTouchMode && canvas.requestPointerLock) {
+          canvas.requestPointerLock();
+        }
+        if (e.button === 0) {
+          isDraggingLook = true;
+          dragMoved = false;
+          lastLookX = e.clientX;
+          lastLookY = e.clientY;
+          if (isPointerLocked) performPrimaryAction();
+        } else if (e.button === 2) {
+          performPlaceAction();
+        }
+      });
+
+      window.addEventListener('mouseup', e => {
+        if (e.button === 0 && isDraggingLook && !isPointerLocked && !dragMoved && gameActive) {
+          performPrimaryAction();
+        }
+        isDraggingLook = false;
+      });
+      canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+      window.addEventListener('mousemove', e => {
+        if (!gameActive) return;
+        if (isPointerLocked) {
+          player.yaw -= e.movementX * 0.0024;
+          player.pitch = Math.max(-1.45, Math.min(1.45, player.pitch - e.movementY * 0.0024));
+        } else if (isDraggingLook) {
+          const dx = e.clientX - lastLookX;
+          const dy = e.clientY - lastLookY;
+          if (Math.hypot(dx, dy) > 3) dragMoved = true;
+          lastLookX = e.clientX;
+          lastLookY = e.clientY;
+          player.yaw -= dx * 0.0048;
+          player.pitch = Math.max(-1.45, Math.min(1.45, player.pitch - dy * 0.0048));
+        }
+      });
+
+      // Touch Look Drag
+      let lookTouchId = null;
+      canvas.addEventListener('touchstart', e => {
+        if (!gameActive) return;
+        AudioSFX.init();
+        for (const t of e.changedTouches) {
+          if (lookTouchId === null) {
+            lookTouchId = t.identifier;
+            lastLookX = t.clientX;
+            lastLookY = t.clientY;
+          }
+        }
+      }, { passive: true });
+      canvas.addEventListener('touchmove', e => {
+        if (!gameActive) return;
+        for (const t of e.changedTouches) {
+          if (t.identifier === lookTouchId) {
+            const dx = t.clientX - lastLookX;
+            const dy = t.clientY - lastLookY;
+            lastLookX = t.clientX;
+            lastLookY = t.clientY;
+            player.yaw -= dx * 0.0055;
+            player.pitch = Math.max(-1.45, Math.min(1.45, player.pitch - dy * 0.0055));
+          }
+        }
+      }, { passive: true });
+      canvas.addEventListener('touchend', e => {
+        for (const t of e.changedTouches) {
+          if (t.identifier === lookTouchId) lookTouchId = null;
+        }
+      }, { passive: true });
+
+      // Virtual Joystick
+      const joyBase = document.getElementById('joyBase');
+      const joyKnob = document.getElementById('joyKnob');
+      let joyTouchId = null;
+      const updateJoy = (cx, cy) => {
+        const r = joyBase.getBoundingClientRect();
+        const maxR = r.width * 0.38;
+        let dx = cx - (r.left + r.width / 2);
+        let dy = cy - (r.top + r.height / 2);
+        const dist = Math.hypot(dx, dy);
+        if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
+        joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+        joyVec.x = dx / maxR;
+        joyVec.y = dy / maxR;
+      };
+      joyBase.addEventListener('touchstart', e => {
+        const t = e.changedTouches[0];
+        joyTouchId = t.identifier;
+        updateJoy(t.clientX, t.clientY);
+      }, { passive: true });
+      joyBase.addEventListener('touchmove', e => {
+        for (const t of e.changedTouches) {
+          if (t.identifier === joyTouchId) updateJoy(t.clientX, t.clientY);
+        }
+      }, { passive: true });
+      const resetJoy = () => { joyTouchId = null; joyVec.x = 0; joyVec.y = 0; joyKnob.style.transform = ''; };
+      joyBase.addEventListener('touchend', resetJoy, { passive: true });
+      joyBase.addEventListener('touchcancel', resetJoy, { passive: true });
+
+      // Mobile Action Pad
+      document.getElementById('mBtnAttack').addEventListener('click', performPrimaryAction);
+      document.getElementById('mBtnPlace').addEventListener('click', performPlaceAction);
+      document.getElementById('mBtnTame').addEventListener('click', performTameAction);
+      document.getElementById('mBtnEat').addEventListener('click', eatMonsterMeat);
+      document.getElementById('mBtnFly').addEventListener('click', () => {
+        player.flying = !player.flying;
+        updateHUD();
+        showStatus(player.flying ? '🦇 Flight Mode ON' : '🦇 Flight Mode OFF');
+      });
+      const mJump = document.getElementById('mBtnJump');
+      mJump.addEventListener('touchstart', () => { keys['Space'] = true; }, { passive: true });
+      mJump.addEventListener('touchend', () => { keys['Space'] = false; }, { passive: true });
+      mJump.addEventListener('mousedown', () => { keys['Space'] = true; });
+      mJump.addEventListener('mouseup', () => { keys['Space'] = false; });
+
+      // Top HUD Buttons
+      document.getElementById('btnEat').addEventListener('click', eatMonsterMeat);
+      document.getElementById('btnTame').addEventListener('click', performTameAction);
+      document.getElementById('btnFly').addEventListener('click', () => { player.flying = !player.flying; updateHUD(); });
+      document.getElementById('btnTouch').addEventListener('click', () => {
+        isTouchMode = !isTouchMode;
+        document.body.classList.toggle('touch-mode', isTouchMode);
+      });
+      document.getElementById('btnMute').addEventListener('click', e => {
+        AudioSFX.muted = !AudioSFX.muted;
+        e.currentTarget.textContent = AudioSFX.muted ? '🔇' : '🔊';
+      });
+      document.getElementById('btnPause').addEventListener('click', openPause);
+
+      // Difficulty & Lighting Mode Toggles (synced across Start & Pause dialogs)
+      document.querySelectorAll('.diff-opt').forEach(btn => {
+        btn.addEventListener('click', () => applyDifficulty(btn.dataset.diff));
+      });
+      document.querySelectorAll('.light-opt').forEach(btn => {
+        btn.addEventListener('click', () => applyLightingMode(btn.dataset.light));
+      });
+
+      // Biome Selection
+      document.querySelectorAll('.biome-card').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.biome-card').forEach(b => b.classList.remove('selected'));
+          btn.classList.add('selected');
+          currentBiome = btn.dataset.biome;
+        });
+      });
+
+      // Dialogs (with Escape resume support on Pause)
+      document.getElementById('pauseDialog').addEventListener('cancel', () => { gameActive = true; });
+
+      document.getElementById('btnStartNew').addEventListener('click', () => {
+        AudioSFX.init();
+        document.getElementById('startDialog').close();
+        generateWorld(currentBiome);
+        gameActive = true;
+        showStatus('🌙 Welcome to GretaCraft! 10s safe grace period active.');
+      });
+
+      document.getElementById('btnLoadSave').addEventListener('click', () => {
+        AudioSFX.init();
+        if (loadSavedWorld()) {
+          document.getElementById('startDialog').close();
+          gameActive = true;
+          showStatus('💾 Saved world loaded!');
+        }
+      });
+
+      document.getElementById('btnResume').addEventListener('click', () => {
+        document.getElementById('pauseDialog').close();
+        gameActive = true;
+      });
+      document.getElementById('btnSaveWorld').addEventListener('click', saveWorld);
+      document.getElementById('btnReturnTitle').addEventListener('click', () => {
+        document.getElementById('pauseDialog').close();
+        openStartDialog();
+      });
+
+      document.getElementById('btnRespawn').addEventListener('click', respawnPlayer);
+      document.getElementById('btnGameOverTitle').addEventListener('click', () => {
+        document.getElementById('gameOverDialog').close();
+        openStartDialog();
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    function openPause() {
+      if (!gameActive) return;
+      gameActive = false;
+      if (document.pointerLockElement) document.exitPointerLock();
+      document.getElementById('pauseDialog').showModal();
+    }
+
+    function openStartDialog() {
+      gameActive = false;
+      if (document.pointerLockElement) document.exitPointerLock();
+      document.getElementById('btnLoadSave').style.display = localStorage.getItem(SAVE_KEY) ? 'block' : 'none';
+      document.getElementById('startDialog').showModal();
+    }
+
+    // =========================================================================
+    // 16. MAIN ANIMATION LOOP
+    // =========================================================================
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, clock.getDelta());
+
+      const t = clock.elapsedTime;
+      for (const fl of flickeringLights) {
+        fl.light.intensity = fl.base + Math.sin(t * 9 + fl.phase) * 0.22 + Math.cos(t * 15 + fl.phase) * 0.12;
+      }
+
+      if (gameActive) {
+        updatePlayer(dt);
+        updateMonsters(dt);
+        updateCrosshairTarget();
+      }
+      updateParticles(dt);
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      if (isTouchMode) document.body.classList.add('touch-mode');
+      initScene();
+      buildHotbar();
+      bindControls();
+      generateWorld('twilight_valley');
+      openStartDialog();
+      animate();
+    };
+  </script>
+</body>
+</html>
